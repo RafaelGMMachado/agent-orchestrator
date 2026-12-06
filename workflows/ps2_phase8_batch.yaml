@@ -102,6 +102,26 @@ steps:
     on_fail: build
     max_visits: 8
     commands:
+      - name: censo
+        kind: compare
+        writes: none
+        timeout: 300
+        command: "python \"{{project.vars.orq_tools}}/check_census.py\" --census docs/census/functions.json --reference \"{{project.vars.reference_elf}}\" --c-list src/c/functions.tsv --asm splat/asm/cod/000000.s"
+      - name: propagacao
+        kind: compare
+        writes: none
+        timeout: 300
+        command: "python \"{{project.vars.orq_tools}}/check_propagation.py\" --asm splat/asm/cod/000000.s --c-list src/c/functions.tsv --propagation src/c/propagation.tsv"
+      - name: lote
+        kind: compare
+        writes: none
+        timeout: 300
+        command: "python \"{{project.vars.orq_tools}}/check_batch.py\" --repo . --base {{git.base_commit}} --batch {{task.id}} --start {{task.params.chunk.start}} --end {{task.params.chunk.end}} --max-size {{task.params.chunk.max_size}} --min-fraction {{task.params.chunk.min_fraction}}"
+      - name: codegen_permuter
+        kind: compare
+        writes: none
+        timeout: 1800
+        command: "python \"{{project.vars.orq_tools}}/check_codegen.py\" --repo . --reference \"{{project.vars.reference_elf}}\" --map toolchain/codegen/map.tsv --permuter toolchain/permuter/validation.tsv --min-map 10 --min-permuter 2"
       - name: build_antigo
         kind: build
         writes: repo
@@ -127,26 +147,6 @@ steps:
         writes: none
         timeout: 120
         command: "python \"{{project.vars.orq_tools}}/check_sha.py\" \"{{task.dir}}/reloc/asm/SLUS_213.04\" --reference \"{{project.vars.reference_elf}}\""
-      - name: censo
-        kind: compare
-        writes: none
-        timeout: 300
-        command: "python \"{{project.vars.orq_tools}}/check_census.py\" --census docs/census/functions.json --reference \"{{project.vars.reference_elf}}\" --c-list src/c/functions.tsv --asm splat/asm/cod/000000.s"
-      - name: propagacao
-        kind: compare
-        writes: none
-        timeout: 300
-        command: "python \"{{project.vars.orq_tools}}/check_propagation.py\" --asm splat/asm/cod/000000.s --c-list src/c/functions.tsv --propagation src/c/propagation.tsv"
-      - name: lote
-        kind: compare
-        writes: none
-        timeout: 300
-        command: "python \"{{project.vars.orq_tools}}/check_batch.py\" --repo . --base {{git.base_commit}} --batch {{task.id}} --start {{task.params.chunk.start}} --end {{task.params.chunk.end}} --max-size {{task.params.chunk.max_size}} --min-fraction {{task.params.chunk.min_fraction}}"
-      - name: codegen_permuter
-        kind: compare
-        writes: none
-        timeout: 1800
-        command: "python \"{{project.vars.orq_tools}}/check_codegen.py\" --repo . --reference \"{{project.vars.reference_elf}}\" --map toolchain/codegen/map.tsv --permuter toolchain/permuter/validation.tsv --min-map 10 --min-permuter 2"
       - name: build_shift_textstart
         kind: build
         writes: repo

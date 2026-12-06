@@ -1,0 +1,147 @@
+# Ferramentas de build do JLH-PS2-Recomp (sem mexer em função, splat ou censo). Gates completos dos
+# lotes, com os testes do repositório no lugar do gate de cobertura.
+# Uso: python main.py run -p JLH-PS2-Recomp -w ps2_build_tooling -f pedido.md --non-interactive --auto-approve
+name: ps2_build_tooling
+description: Ferramentas de build do JLH (velocidade, cache) com os gates completos de SHA e deslocamento.
+resource_locks: ["integracao:{{project.name}}"]
+
+steps:
+  - id: branch
+    type: git_branch
+
+  - id: build
+    title: Mudar as ferramentas de build
+    type: agent
+    role: developer
+    output: implementation.md
+    max_visits: 6
+    timeout: 7200
+    prompt: |
+      ## Tarefa
+      {{task.request}}
+
+      Você está numa cópia de trabalho própria (git worktree) da branch `{{git.branch}}`. Leia
+      `README.md`, `tools/build_relocatable.ps1`, `tools/relocatable_c.py`, `tools/probe_compile.py`,
+      `tests/test_relocatable_c_sections.py` e `git log --oneline -8` antes de mudar algo. Os dados do
+      jogo (`local-data/`) só existem no repositório principal: use `$env:ORQ_MAIN_REPO` para achar o
+      ELF de referência (`local-data/target/SLUS_213.04`).
+
+      ## Como você é verificado (rode antes de terminar; o verificador roda os mesmos comandos)
+      Use `<x>` fora do git (ex.: `local-data/build/tooling`). Rode primeiro os testes (segundos) e só
+      depois os builds (minutos).
+      - `python -m unittest discover -s tests` (com `PYTHONUTF8=1` no console cp1252), incluindo os
+        testes novos do cache.
+      - `tools/build_ee_entry.ps1` (build antigo) continua aprovando.
+      - `tools/build_relocatable.ps1 -OutDir <x>/base` (COM as funções em C) e
+        `tools/build_relocatable.ps1 -OutDir <x>/asm -AsmOnly`: os dois com SHA-256
+        9f21fe99c96ddad20316b125541baca8b9094a2234b0adf22bc0d8c4b0ba6337
+        (`python "{{project.vars.orq_tools}}/check_sha.py" <x>/base/SLUS_213.04`).
+      - `python "{{project.vars.orq_tools}}/check_census.py" --census docs/census/functions.json --reference <ELF de referência> --c-list src/c/functions.tsv --asm splat/asm/cod/000000.s`
+      - `python "{{project.vars.orq_tools}}/check_propagation.py" --asm splat/asm/cod/000000.s --c-list src/c/functions.tsv --propagation src/c/propagation.tsv`
+      - Com as funções em C no build, `-Shift textstart -ShiftBytes 2048` e `-Shift data -ShiftBytes 2048`
+        passam em `python "{{project.vars.orq_tools}}/check_shift.py" --base <x>/base/SLUS_213.04 --shifted <x>/S/SLUS_213.04 --shift-json <x>/S/shift.json --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s`.
+
+      ## Regras
+      - Só ferramentas de build e testes mudam. Não crie, remova nem altere função em C (`src/c/`,
+        `functions.tsv`, `propagation.tsv`), nem `splat/`, censo, `docs/matching/`, `toolchain/`.
+      - O resultado do build tem que ser byte a byte o mesmo com e sem cache, com qualquer número de
+        processos paralelos.
+      - `local-data/` fora do git. Não modifique nem execute a ISO. Não instale pacotes (só biblioteca
+        padrão do Python).
+      - Commits pequenos na branch atual, mensagens neutras, sem menção a IA, sem `Co-Authored-By`.
+        Não faça merge, não troque de branch, não faça push.
+      - Se travar em algo que exija mudar a abordagem, pare e explique.
+
+      ## Falha anterior a corrigir
+      {{last_failure | (nenhuma — primeira rodada)}}
+
+      ## Pedidos do desenvolvedor
+      {{human_requests | (nenhum)}}
+
+      Responda em português: Resumo; desenho da chave do cache (o que entra e por quê); como o cache
+      é gravado com segurança entre tarefas simultâneas; tempos medidos do passo de C e do build
+      inteiro (antes, cache frio com paralelismo, cache quente); SHA-256 dos builds; saída dos testes e
+      dos gates de censo e propagação; última linha de cada gate de deslocamento; limitações.
+      Termine com ARQUITETURA_ALTERADA: SIM ou ARQUITETURA_ALTERADA: NAO.
+
+  - id: verify
+    title: SHA-256 com e sem C + censo + propagação + testes + deslocamentos (determinístico)
+    type: verify
+    required: true
+    on_fail: build
+    max_visits: 8
+    commands:
+      - name: censo
+        kind: compare
+        writes: none
+        timeout: 300
+        command: "python \"{{project.vars.orq_tools}}/check_census.py\" --census docs/census/functions.json --reference \"{{project.vars.reference_elf}}\" --c-list src/c/functions.tsv --asm splat/asm/cod/000000.s"
+      - name: propagacao
+        kind: compare
+        writes: none
+        timeout: 300
+        command: "python \"{{project.vars.orq_tools}}/check_propagation.py\" --asm splat/asm/cod/000000.s --c-list src/c/functions.tsv --propagation src/c/propagation.tsv"
+      - name: testes
+        kind: compare
+        writes: none
+        timeout: 900
+        command: "set PYTHONUTF8=1&& python -m unittest discover -s tests"
+      - name: codegen_permuter
+        kind: compare
+        writes: none
+        timeout: 1800
+        command: "python \"{{project.vars.orq_tools}}/check_codegen.py\" --repo . --reference \"{{project.vars.reference_elf}}\" --map toolchain/codegen/map.tsv --permuter toolchain/permuter/validation.tsv --min-map 10 --min-permuter 2"
+      - name: build_antigo
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_ee_entry.ps1"
+      - name: build_base
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/base\""
+      - name: sha_base
+        kind: compare
+        writes: none
+        timeout: 120
+        command: "python \"{{project.vars.orq_tools}}/check_sha.py\" \"{{task.dir}}/reloc/base/SLUS_213.04\" --reference \"{{project.vars.reference_elf}}\""
+      - name: build_asm_only
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/asm\" -AsmOnly"
+      - name: sha_asm_only
+        kind: compare
+        writes: none
+        timeout: 120
+        command: "python \"{{project.vars.orq_tools}}/check_sha.py\" \"{{task.dir}}/reloc/asm/SLUS_213.04\" --reference \"{{project.vars.reference_elf}}\""
+      - name: build_shift_textstart
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/textstart\" -Shift textstart -ShiftBytes 2048"
+      - name: shift_textstart
+        kind: compare
+        writes: task
+        timeout: 600
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/textstart/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/textstart/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s"
+      - name: build_shift_data
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data\" -Shift data -ShiftBytes 2048"
+      - name: shift_data
+        kind: compare
+        writes: task
+        timeout: 600
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/data/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/data/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s"
+
+  - id: report
+    type: report
+    output: report.md
+
+  - id: merge
+    type: merge
+    on_revise: build
+    require_validation: true
