@@ -33,8 +33,8 @@ steps:
 
       Lote {{task.params.chunk.index}}/{{task.params.chunk.of}} (id `{{task.id}}`): candidatos são as funções
       de origem `game`, status `asm` no censo, com início em `{{task.params.chunk.start}}` <= início <
-      `{{task.params.chunk.end}}` e tamanho <= `{{task.params.chunk.max_size}}`. A lista está no contexto da
-      função (`function_context.md` da tarefa) e é derivada do censo do commit base.
+      `{{task.params.chunk.end}}` e tamanho <= `{{task.params.chunk.max_size}}`. A lista está em
+      `local-data/kit/INDEX.md` (passo 0 abaixo).
 
       Você está numa cópia de trabalho própria (git worktree) da branch `{{git.branch}}`. Leia
       `README.md`, `docs/PHASE_PLAN.md` (tabela de fases e "Phase 7 progress"), `docs/CODEGEN_MAP.md`
@@ -45,6 +45,11 @@ steps:
       achar o ELF de referência (`local-data/target/SLUS_213.04`).
 
       ## O que fazer
+      0. A lista oficial de candidatos está em `local-data/kit/INDEX.md`, DENTRO DESTA cópia de trabalho
+         (caminho relativo ao diretório atual; não é o repositório principal de `$env:ORQ_MAIN_REPO`). A pasta
+         `local-data/` fica fora do git (por isso `git ls-files` não a mostra): leia o INDEX.md direto. Se o
+         número de candidatos for menor que o do texto da tarefa, vale o INDEX.md (fragmentos viraram lacunas
+         dead_code); não pare por isso.
       1. Para cada candidato, comece pelo kit `local-data/kit/<função>.md`: o asm do alvo, o rascunho em C
          do m2c (quando houver; é só ponto de partida, costuma errar tipos e ordem) e até 3 funções JÁ CASADAS
          com asm parecido (o C que bate + o asm delas): copie o padrão de escrita da mais parecida. Escreva o
