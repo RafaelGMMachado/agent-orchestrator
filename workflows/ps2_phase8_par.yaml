@@ -13,6 +13,15 @@ steps:
   - id: branch
     type: git_branch
 
+  - id: kit
+    title: Kit dos candidatos (asm, rascunho do m2c, funções parecidas já casadas)
+    type: command
+    output: kit.md
+    on_fail: build
+    max_visits: 3
+    timeout: 900
+    command: "python \"{{project.vars.orq_tools}}/candidate_kit.py\" --repo . --out local-data/kit --start {{task.params.chunk.start}} --end {{task.params.chunk.end}} --max-size {{task.params.chunk.max_size}}"
+
   - id: build
     title: Casar as funções do lote
     type: agent
@@ -55,10 +64,15 @@ steps:
         sua faixa; não apague linhas nem fontes de outros lotes.
 
       ## O que fazer
-      1. Para cada candidato: escreva o C em `src/c/<função>.c`, confira com `tools/diff_function.py`
-         e, quando casar, acrescente a linha em `src/c/functions.tsv`. Comece pelas regras do mapa de
-         codegen; se ficar perto (poucas palavras de diferença de registro/agendamento), rode o
-         permuter (`tools/permute.py`, `--stop-on-zero`, no máximo ~10 min por função e ~60 min no lote).
+      1. Para cada candidato, comece pelo kit `local-data/kit/<função>.md`: o asm do alvo, o rascunho em C
+         do m2c (quando houver; é só ponto de partida, costuma errar tipos e ordem) e até 3 funções JÁ CASADAS
+         com asm parecido (o C que bate + o asm delas): copie o padrão de escrita da mais parecida. Escreva o
+         C em `src/c/<função>.c`, confira com `tools/diff_function.py` e, quando casar, acrescente a linha em
+         `src/c/functions.tsv`. Use também as regras do mapa de codegen.
+         Não rode o permuter você mesmo: se ficar PERTO (só diferença de registro ou de ordem de
+         instruções, até ~8 palavras), salve sua melhor tentativa em `docs/matching/near/<função>.c` (C puro,
+         sem `#include`; `asm(".extern ...")` pode ficar), pule o candidato normalmente (passo 3) e siga. Depois
+         de você, uma etapa automática roda o permuter nesses arquivos e promove os que baterem.
       2. Funções casadas com gêmeas em `docs/census/twins.json`: `tools/propagate.py <raiz> --all`.
       3. Candidato que não casar em tempo razoável: uma linha em `docs/matching/skipped.tsv`
          (colunas TAB: função, `{{task.id}}`, motivo concreto — ex.: "jtbl_ não suportado",
@@ -113,6 +127,15 @@ steps:
       motivos de pulo mais comuns (para orientar os próximos lotes); SHA-256 dos dois builds; saída do
       check_batch e dos gates de censo e propagação; última linha de cada gate de deslocamento;
       limitações. Termine com ARQUITETURA_ALTERADA: SIM ou ARQUITETURA_ALTERADA: NAO.
+
+  - id: permute
+    title: Permuter automático nos quase-acertos (sem agente)
+    type: command
+    output: permute.md
+    on_fail: build
+    max_visits: 6
+    timeout: 3600
+    command: "python \"{{project.vars.orq_tools}}/auto_permute.py\" --batch {{task.id}} --reference \"{{project.vars.reference_elf}}\" --minutes 5 --budget 40 --jobs 3"
 
   - id: integrate
     title: Trazer o main atual para a branch (listas compartilhadas e censo)
