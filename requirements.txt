@@ -1,0 +1,2 @@
+# Nenhuma dependência obrigatória. PyYAML é opcional (há um leitor YAML embutido).
+# PyYAML>=6.0

@@ -1,0 +1,144 @@
+# Desenvolvimento de funcionalidade:
+# planejar -> aprovar -> branch -> implementar -> testar -> revisar -> relatório -> merge
+#
+# Tipos de etapa: agent | approval | command | git_branch | report | merge
+# Fluxo: por padrão segue a ordem da lista. "next" força o próximo passo,
+# "on_fail" define para onde voltar quando a etapa falha, "on_reject" para
+# onde voltar quando você rejeita uma aprovação. Etapas com
+# "only_on_failure: true" só rodam quando alguém salta para elas.
+# Variáveis: {{task.request}}, {{artifacts.plan}}, {{feedback}},
+# {{last_failure}}, {{git.diff}}, {{project.test_command}}...
+# Use {{variavel | texto padrão}} para valores possivelmente vazios.
+
+name: feature_development
+description: Planeja, implementa, testa e revisa uma funcionalidade nova.
+
+steps:
+  - id: plan
+    title: Planejamento
+    type: agent
+    role: planner
+    output: plan.md
+    prompt: |
+      ## Solicitação
+      {{task.request}}
+
+      ## Feedback humano sobre a versão anterior do plano (acumulado: todas as rejeições)
+      {{feedback | (primeira versão)}}
+
+      ## Versão anterior (se houver)
+      Se existir uma versão anterior abaixo, AJUSTE-A: aplique TODOS os pontos de
+      feedback acima (de todas as rejeições, não só da última) e mantenha o que
+      não foi criticado. Não reescreva do zero nem descarte correções já pedidas.
+
+      {{artifacts.plan | (primeira versão)}}
+
+      Investigue o repositório e a documentação do projeto e produza o plano
+      de implementação. Os critérios de aceitação precisam ser verificáveis:
+      por testes automatizados onde a camada permitir (comando de testes do
+      projeto: `{{project.test_command | não configurado}}`) e, onde não
+      permitir, por um roteiro manual, conforme as instruções do projeto.
+
+  - id: approve_plan
+    title: Aprovação do plano
+    type: approval
+    show: [plan]
+    on_reject: plan
+    message: |
+      Revise o plano gerado pelo planejador.
+      Aprovar libera o executor para implementar em uma branch própria.
+
+  - id: branch
+    title: Branch da IA
+    type: git_branch
+
+  - id: implement
+    title: Implementação
+    type: agent
+    role: developer
+    output: implementation.md
+    prompt: |
+      ## Solicitação original
+      {{task.request}}
+
+      ## Plano aprovado
+      {{artifacts.plan}}
+
+      ## Pedidos de ajuste do desenvolvedor nesta tarefa (TODOS devem estar atendidos)
+      {{human_requests | (nenhum)}}
+
+      ## Falha ou revisão anterior a corrigir
+      {{last_failure | (nenhuma — primeira rodada)}}
+
+      Se houver uma revisão ou falha acima, trate TODOS os itens bloqueantes e importantes
+      (não só um) e todos os pedidos do desenvolvedor. No relato, inclua a seção
+      "Itens da revisão" listando cada item e como foi resolvido (ou por que não se aplica).
+
+      Implemente o plano no repositório atual. Crie ou atualize os testes.
+      O comando de testes do projeto é `{{project.test_command | não configurado}}`.
+
+  - id: test
+    title: Testes
+    type: command
+    command: "{{project.test_command}}"
+    output: test_results.md
+    on_fail: diagnose
+
+  - id: diagnose
+    title: Diagnóstico local da falha
+    type: agent
+    role: local
+    output: diagnosis.md
+    only_on_failure: true
+    append_to_failure: true
+    next: implement
+    prompt: |
+      Os testes falharam depois da implementação. Analise a saída e aponte
+      a causa provável e a correção sugerida.
+
+      {{last_failure}}
+
+  - id: review
+    title: Revisão independente
+    type: agent
+    role: reviewer
+    output: review.md
+    verdict: true
+    on_fail: implement
+    prompt: |
+      ## Solicitação original
+      {{task.request}}
+
+      ## Plano aprovado (contém os critérios de aceitação)
+      {{artifacts.plan}}
+
+      ## Relato do executor
+      {{artifacts.implementation}}
+
+      ## Resultado dos testes
+      {{artifacts.test_results}}
+
+      ## Pedidos de ajuste do desenvolvedor nesta tarefa
+      {{human_requests | (nenhum)}}
+      Se houver pedidos acima, confira um a um se foram atendidos; pedido não atendido é bloqueante.
+
+      ## Arquivos alterados
+      ```
+      {{git.diff_stat | (indisponível)}}
+      ```
+      Se o diff abaixo vier cortado, veja um arquivo com `git diff {{git.base_commit | main}} -- <arquivo>`
+      em vez de abrir arquivos inteiros.
+
+      ## Diff da branch {{git.branch}}
+      ```diff
+      {{git.diff | (diff indisponível)}}
+      ```
+
+  - id: report
+    title: Relatório final
+    type: report
+    output: report.md
+
+  - id: merge
+    title: Incorporação
+    type: merge

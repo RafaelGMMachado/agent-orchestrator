@@ -1,0 +1,126 @@
+# Correção de bug: diagnosticar causa raiz -> aprovar -> corrigir com teste de regressão.
+name: bug_fix
+description: Diagnostica a causa raiz, corrige e cria teste de regressão.
+
+steps:
+  - id: plan
+    title: Diagnóstico da causa raiz
+    type: agent
+    role: planner
+    output: plan.md
+    prompt: |
+      ## Bug relatado
+      {{task.request}}
+
+      ## Feedback humano sobre o diagnóstico anterior (acumulado: todas as rejeições)
+      {{feedback | (primeira versão)}}
+
+      ## Versão anterior (se houver)
+      Se existir uma versão anterior abaixo, AJUSTE-A: aplique TODOS os pontos de
+      feedback acima (de todas as rejeições, não só da última) e mantenha o que
+      não foi criticado. Não reescreva do zero nem descarte correções já pedidas.
+
+      {{artifacts.plan | (primeira versão)}}
+
+      Investigue o código e descubra a causa raiz. Em vez do plano completo,
+      produza: Sintoma, Como reproduzir, Causa raiz (com evidências: arquivo e
+      linha), Correção proposta (mínima), Teste de regressão que falha antes
+      da correção e passa depois, Riscos.
+
+  - id: approve_plan
+    title: Aprovação do diagnóstico
+    type: approval
+    show: [plan]
+    on_reject: plan
+    message: Revise o diagnóstico e a correção proposta.
+
+  - id: branch
+    type: git_branch
+
+  - id: implement
+    title: Correção
+    type: agent
+    role: developer
+    output: implementation.md
+    prompt: |
+      ## Bug
+      {{task.request}}
+
+      ## Diagnóstico aprovado
+      {{artifacts.plan}}
+
+      ## Pedidos de ajuste do desenvolvedor nesta tarefa (TODOS devem estar atendidos)
+      {{human_requests | (nenhum)}}
+
+      ## Falha ou revisão anterior a corrigir
+      {{last_failure | (nenhuma — primeira rodada)}}
+
+      Se houver uma revisão ou falha acima, trate TODOS os itens bloqueantes e importantes
+      (não só um) e todos os pedidos do desenvolvedor. No relato, inclua a seção
+      "Itens da revisão" listando cada item e como foi resolvido (ou por que não se aplica).
+
+      Primeiro escreva o teste de regressão, depois aplique a correção mínima.
+      Não refatore código não relacionado.
+
+  - id: test
+    type: command
+    command: "{{project.test_command}}"
+    output: test_results.md
+    on_fail: diagnose
+
+  - id: diagnose
+    type: agent
+    role: local
+    output: diagnosis.md
+    only_on_failure: true
+    append_to_failure: true
+    next: implement
+    prompt: |
+      Os testes falharam após a correção do bug. Analise a saída:
+
+      {{last_failure}}
+
+  - id: review
+    title: Revisão
+    type: agent
+    role: reviewer
+    output: review.md
+    verdict: true
+    on_fail: implement
+    prompt: |
+      ## Bug
+      {{task.request}}
+
+      ## Diagnóstico aprovado
+      {{artifacts.plan}}
+
+      ## Relato do executor
+      {{artifacts.implementation}}
+
+      ## Testes
+      {{artifacts.test_results}}
+
+      ## Pedidos de ajuste do desenvolvedor nesta tarefa
+      {{human_requests | (nenhum)}}
+      Se houver pedidos acima, confira um a um se foram atendidos; pedido não atendido é bloqueante.
+
+      ## Arquivos alterados
+      ```
+      {{git.diff_stat | (indisponível)}}
+      ```
+      Se o diff abaixo vier cortado, veja um arquivo com `git diff {{git.base_commit | main}} -- <arquivo>`
+      em vez de abrir arquivos inteiros.
+
+      ## Diff
+      ```diff
+      {{git.diff | (diff indisponível)}}
+      ```
+
+      Confirme que existe teste de regressão e que a correção é mínima.
+
+  - id: report
+    type: report
+    output: report.md
+
+  - id: merge
+    type: merge

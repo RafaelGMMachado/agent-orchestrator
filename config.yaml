@@ -1,0 +1,123 @@
+# =====================================================================
+# AI Development Orchestrator - configuração global
+# =====================================================================
+# Cada papel (planner, developer, reviewer, local) aponta para um backend.
+# Se o backend principal não estiver disponível (CLI fora do PATH, Ollama
+# desligado), o orquestrador usa o "fallback".
+#   - manual: o orquestrador gera o prompt em um arquivo, você cola no
+#             agente (ex.: Claude web) e salva a resposta. Sem automação,
+#             mas sem perder o fluxo.
+
+# Desde 05/12/2026 todos os papéis usam o Claude (conta pessoal, plano Pro), com modelos
+# baratos: Sonnet planeja e executa, Haiku revisa. Opus fica de fora para poupar a cota.
+# Para voltar ao Codex como executor: developer.backend = codex e require_distinct_reviewer = true.
+# reasoning_effort (Codex): none | minimal | low | medium | high. Sem ele o Codex
+# pode rodar com "none" e responder de forma rasa (ex.: corrigir só parte da revisão).
+# Mais esforço = respostas melhores, porém mais lentas e com mais uso da assinatura.
+agents:
+  # model (Claude): alias "opus" | "sonnet" | "haiku" ou nome completo. Sonnet gasta bem menos da
+  # cota do plano Pro que Opus. reasoning_effort também vale para o Claude (vira --effort).
+  planner:
+    backend: claude     # somente leitura (read_only_args do claude)
+    fallback: codex
+    model: sonnet       # Sonnet com esforço alto planeja bem e gasta bem menos que Opus
+    reasoning_effort: high
+  developer:
+    # Claude no lugar do Codex desde 05/12/2026 (fallback codex, se o Claude bater o limite).
+    backend: claude
+    fallback: codex
+    model: sonnet
+    reasoning_effort: medium
+  reviewer:
+    # Mesmo backend do executor, mas outro modelo (Haiku revisa o que o Sonnet implementa).
+    # Os verificadores determinísticos (testes, build, compare_bytes) continuam decidindo.
+    backend: claude
+    fallback: manual
+    model: haiku
+    reasoning_effort: medium
+  analyst:
+    # Análise de funções (workflows ps2_*). Modelo fixo para não cair no padrão da CLI.
+    backend: claude
+    fallback: manual
+    model: sonnet
+    reasoning_effort: medium
+  local:
+    backend: ollama
+    fallback: manual
+    # model: qwen2.5-coder:14b   # sobrescreve o modelo só para este papel
+
+backends:
+  claude:
+    # Claude Code CLI em modo não interativo. O prompt vai via stdin.
+    command: ["claude", "-p", "--output-format", "text"]
+    # Planejador e revisor: somente leitura. Git só de leitura (diff --stat, diff de um arquivo, log),
+    # para o revisor não precisar abrir arquivos inteiros. Com -p, outros comandos são negados.
+    read_only_args: ["--allowedTools", "Read,Grep,Glob,WebSearch,WebFetch,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)",
+                     "--disallowedTools", "Edit,Write,NotebookEdit"]
+    # Executor. Com -p, comandos de terminal fora da lista são negados: libera testes/build do jogo
+    # (dotnet), scripts do JLH (powershell e powershell.exe, python/py) e git de leitura.
+    # O prefixo precisa bater exatamente: em 05/12/2026 "powershell.exe -NoProfile" foi negado por faltar aqui.
+    write_args: ["--permission-mode", "acceptEdits",
+                 "--allowedTools", "Bash(dotnet test:*),Bash(dotnet build:*),Bash(powershell -NoProfile:*),Bash(powershell.exe -NoProfile:*),Bash(python:*),Bash(py:*),Bash(E:/Tools/JusticeLeagueHeroes/permuter-venv/Scripts/python.exe:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git ls-files:*),Bash(git check-ignore:*)"]
+    timeout: 1800
+    # Limite de uso da conta: se a liberação vier em até N minutos, espera e continua a mesma sessão
+    # (sem perder o trabalho da rodada). Acima disso (ex.: limite semanal) a tarefa pausa com o horário.
+    limit_max_wait_minutes: 330
+    # Falha de rede/API: novas tentativas continuando a mesma sessão (espera 60 s, 120 s, 180 s).
+    network_retries: 3
+    network_retry_wait: 60
+
+  codex:
+    # Codex CLI (codex exec). O prompt vai via stdin ("-") e a última
+    # mensagem é capturada com --output-last-message.
+    command: ["codex", "exec", "--skip-git-repo-check"]
+    # No Windows, sem "windows.sandbox=unelevated" o Codex rebaixa o
+    # workspace-write para read-only e não consegue alterar arquivos.
+    # ("elevated" exige confirmação de administrador e trava em modo não interativo.)
+    read_only_args: ["--sandbox", "read-only", "-c", "windows.sandbox=unelevated"]
+    write_args: ["--sandbox", "workspace-write", "-c", "windows.sandbox=unelevated"]
+    # Modelo FIXO: sem isso o Codex usa o padrão indicado pelo servidor, que pode mudar para um
+    # modelo que o plano do ChatGPT não permite (ocorreu em 10/11 com "gpt-6.1-sol").
+    model: "gpt-6-luna"
+    timeout: 3600
+
+  ollama:
+    url: "http://localhost:11434"
+    model: "qwen2.5-coder:7b"
+    timeout: 900
+    # 8192 cabe na RTX 3060 Ti (8 GB) mesmo com a Unity aberta (~4,8 GB de VRAM).
+    # Com 16384 o carregamento falha por falta de memória de vídeo.
+    num_ctx: 8192
+    # No Windows/CUDA o Ollama carrega o modelo inteiro pela RAM (~4,7 GB) antes
+    # de enviá-lo à GPU. Manter carregado evita recarregar a cada etapa.
+    keep_alive: "30m"
+    retries: 1             # nova tentativa se o carregamento falhar (erro 500)
+
+  manual:
+    open_in_vscode: true   # abre prompt/resposta no VS Code (comando "code")
+
+  mock:
+    # Usado em --dry-run e nos testes. Não chama nenhuma IA.
+    write_files: false
+
+engine:
+  max_visits_per_step: 3      # evita loops infinitos (implementar -> testar -> ...)
+  # Depois de N revisões reprovadas seguidas, você decide: seguir para a incorporação
+  # ou voltar ao executor. 0 = nunca pergunta (só o limite acima).
+  review_rounds_before_human: 2
+  max_artifact_chars: 30000   # quanto de cada artefato entra nos prompts
+  max_diff_chars: 40000       # quanto do diff vai para o revisor
+  command_timeout: 1800       # timeout dos comandos de teste (segundos)
+
+safety:
+  # O revisor não pode usar o mesmo backend do desenvolvedor
+  # (ninguém aprova as próprias alterações).
+  # Desligado desde 05/12/2026: executor e revisor são ambos Claude (Sonnet executa, Haiku revisa).
+  # Religar se o developer voltar para o Codex.
+  require_distinct_reviewer: false
+  # Bloqueia prompts que contenham dados sensíveis antes de enviá-los a
+  # agentes externos. Ajuste os padrões conforme necessário.
+  sensitive_data_guard:
+    enabled: true
+    patterns:
+      - '\b\d{3}\.\d{3}\.\d{3}-\d{2}\b'   # CPF formatado

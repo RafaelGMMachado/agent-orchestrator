@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orquestrador</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --panel-2: #f1f3f6; --border: #dde1e7;
+  --text: #1d2330; --muted: #5d6677; --accent: #3b5bdb; --accent-text: #ffffff;
+  --ok: #2b8a3e; --ok-bg: #e6f4ea; --warn: #b35c00; --warn-bg: #fff3e0;
+  --err: #c92a2a; --err-bg: #fdecec; --wait: #7048e8; --wait-bg: #f0ebff;
+  --run: #1971c2; --run-bg: #e7f1fb; --code-bg: #f4f5f7;
+  --add: #e6f4ea; --add-text: #1e6b30; --del: #fdecec; --del-text: #a61e1e; --hunk: #e9ecff;
+  --shadow: 0 1px 2px rgba(20,30,50,.06), 0 4px 16px rgba(20,30,50,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14161b; --panel: #1b1e25; --panel-2: #22262f; --border: #2f3440;
+    --text: #e4e7ee; --muted: #9aa3b5; --accent: #748ffc; --accent-text: #0d1020;
+    --ok: #69db7c; --ok-bg: #1d3324; --warn: #ffa94d; --warn-bg: #3a2a14;
+    --err: #ff8787; --err-bg: #3b1d1d; --wait: #b197fc; --wait-bg: #2a2342;
+    --run: #74c0fc; --run-bg: #182b3d; --code-bg: #20242c;
+    --add: #1d3324; --add-text: #8ce99a; --del: #3b1d1d; --del-text: #ffa8a8; --hunk: #262b45;
+    --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
+button, select, textarea, input { font: inherit; color: inherit; }
+.app { display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+aside { border-right: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+.brand { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.brand h1 { font-size: 15px; margin: 0; font-weight: 650; }
+.projbar { padding: 10px 16px 12px; border-bottom: 1px solid var(--border); }
+.projbar label { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+.projbar select { width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); font-weight: 600; }
+.projinfo { font-size: 11.5px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+.agents { padding: 8px 16px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 6px; }
+.agent { font-size: 11.5px; padding: 2px 8px; border-radius: 99px; background: var(--panel-2); color: var(--muted); }
+.agent.ok::before { content: "●"; color: var(--ok); margin-right: 4px; }
+.agent.bad::before { content: "●"; color: var(--err); margin-right: 4px; }
+.tasklist { overflow: auto; flex: 1; padding: 8px; }
+.task-item { display: block; width: 100%; text-align: left; border: 1px solid transparent; background: none;
+  padding: 10px 10px; border-radius: 8px; cursor: pointer; margin-bottom: 4px; }
+.task-item:hover { background: var(--panel-2); }
+.task-item.sel { background: var(--panel-2); border-color: var(--border); }
+.task-item .t { font-weight: 560; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.task-item .m { font-size: 12px; color: var(--muted); margin-top: 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+main { overflow: auto; min-width: 0; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 22px 28px 60px; }
+.empty { color: var(--muted); text-align: center; margin-top: 18vh; }
+.btn { border: 1px solid var(--border); background: var(--panel); padding: 7px 14px; border-radius: 8px; cursor: pointer; }
+.btn:hover { background: var(--panel-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.danger { color: var(--err); }
+.btn.small { padding: 4px 10px; font-size: 12.5px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.badge { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.s-running, .s-elsewhere { color: var(--run); background: var(--run-bg); }
+.s-waiting { color: var(--wait); background: var(--wait-bg); }
+.s-paused, .s-interrupted, .s-new { color: var(--warn); background: var(--warn-bg); }
+.s-done { color: var(--ok); background: var(--ok-bg); }
+.s-failed, .s-cancelled { color: var(--err); background: var(--err-bg); }
+.head { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
+.head h2 { margin: 0 0 6px; font-size: 19px; line-height: 1.35; }
+.head .meta { color: var(--muted); font-size: 12.5px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.head .meta code { font-size: 12px; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); }
+.steps { display: flex; gap: 0; padding: 14px 10px; overflow-x: auto; margin-bottom: 16px; }
+.st { flex: 1; min-width: 92px; text-align: center; position: relative; padding: 0 4px; }
+.st::before { content: ""; position: absolute; top: 12px; left: -50%; width: 100%; height: 2px; background: var(--border); z-index: 0; }
+.st:first-child::before { display: none; }
+.st .dot { position: relative; z-index: 1; width: 26px; height: 26px; margin: 0 auto 6px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--panel-2); color: var(--muted); border: 2px solid var(--border); }
+.st.done .dot { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.st.cur .dot { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.st.cur.waiting .dot { background: var(--wait); border-color: var(--wait); }
+.st.opt { opacity: .6; }
+.st .lbl { font-size: 12px; color: var(--muted); line-height: 1.25; }
+.st.cur .lbl { color: var(--text); font-weight: 600; }
+.st .x { font-size: 10.5px; color: var(--muted); }
+.pending { padding: 18px 20px; margin-bottom: 16px; border-left: 4px solid var(--wait); }
+.pending.critical { border-left-color: var(--err); }
+.pending h3 { margin: 0 0 8px; font-size: 15px; }
+.pending .msg { white-space: pre-wrap; margin: 0 0 12px; }
+.pending .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.pending textarea, .newtask textarea { width: 100%; min-height: 110px; resize: vertical; padding: 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--panel-2); }
+.pending .files { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.promptbox { max-height: 260px; overflow: auto; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px 12px; font: 12px/1.45 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; margin: 8px 0 12px; }
+.howto { margin: 0 0 8px; padding-left: 20px; color: var(--muted); }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); padding: 0 12px; }
+.tab { border: none; background: none; padding: 10px 14px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.tabbody { padding: 16px 20px; min-height: 240px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.chip { border: 1px solid var(--border); background: var(--panel-2); border-radius: 99px; padding: 3px 11px; cursor: pointer; font-size: 12.5px; }
+.chip.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.md { overflow-wrap: anywhere; }
+.md h1, .md h2, .md h3, .md h4 { line-height: 1.3; margin: 1.2em 0 .5em; }
+.md h1 { font-size: 20px; } .md h2 { font-size: 17px; } .md h3 { font-size: 15px; } .md h4 { font-size: 14px; }
+.md > :first-child { margin-top: 0; }
+.md p, .md ul, .md ol, .md table, .md pre, .md blockquote { margin: 0 0 .8em; }
+.md ul, .md ol { padding-left: 22px; }
+.md code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font: 12.5px Consolas, "Cascadia Mono", monospace; }
+.md pre { background: var(--code-bg); padding: 10px 12px; border-radius: 8px; overflow: auto; border: 1px solid var(--border); }
+.md pre code { background: none; padding: 0; }
+.md table { border-collapse: collapse; display: block; overflow-x: auto; }
+.md th, .md td { border: 1px solid var(--border); padding: 5px 10px; text-align: left; vertical-align: top; }
+.md th { background: var(--panel-2); }
+.md blockquote { border-left: 3px solid var(--border); padding-left: 12px; color: var(--muted); }
+.md a { color: var(--accent); }
+.diff { font: 12px/1.45 Consolas, "Cascadia Mono", monospace; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--code-bg); }
+.diff div { white-space: pre; padding: 0 10px; min-height: 1.45em; }
+.diff .a { background: var(--add); color: var(--add-text); }
+.diff .d { background: var(--del); color: var(--del-text); }
+.diff .h { background: var(--hunk); color: var(--muted); }
+.diff .f { font-weight: 700; background: var(--panel-2); border-top: 1px solid var(--border); padding-top: 4px; padding-bottom: 4px; }
+.log { font: 12px/1.5 Consolas, "Cascadia Mono", monospace; max-height: 520px; overflow: auto; background: var(--code-bg);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+.log div { white-space: pre-wrap; overflow-wrap: anywhere; }
+.log .ts { color: var(--muted); margin-right: 8px; }
+.log .stream { color: var(--muted); }
+.log .step { color: var(--accent); font-weight: 700; margin-top: 6px; }
+.log .success { color: var(--ok); } .log .warn { color: var(--warn); } .log .error { color: var(--err); }
+.log .wait { color: var(--wait); font-weight: 600; }
+.hist { width: 100%; border-collapse: collapse; font-size: 13px; }
+.hist td, .hist th { border-bottom: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }
+.hist th { color: var(--muted); font-weight: 600; }
+.muted { color: var(--muted); }
+.toolbar { display: flex; gap: 8px; align-items: center; }
+.overlay { position: fixed; inset: 0; background: rgba(10,14,22,.45); display: none; align-items: flex-start; justify-content: center; padding: 8vh 16px; z-index: 10; }
+.overlay.on { display: flex; }
+.newtask { width: min(640px, 100%); padding: 20px 22px; }
+.newtask h3 { margin: 0 0 14px; }
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+.field select { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); }
+.toast { position: fixed; bottom: 18px; right: 18px; background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 8px;
+  opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 420px; z-index: 20; }
+.toast.on { opacity: 1; }
+.fail { background: var(--err-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; }
+.fail summary { cursor: pointer; color: var(--err); font-weight: 600; }
+.fail pre { white-space: pre-wrap; font: 12px Consolas, monospace; margin: 8px 0 0; max-height: 260px; overflow: auto; }
+@media (max-width: 820px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: auto; min-height: 100vh; }
+  aside { border-right: none; border-bottom: 1px solid var(--border); max-height: 42vh; }
+  .wrap { padding: 16px; }
+  .head { flex-direction: column; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand">
+      <h1>Orquestrador</h1>
+      <button class="btn primary small" id="newBtn">+ Nova tarefa</button>
+    </div>
+    <div class="projbar">
+      <label for="projSel">Projeto</label>
+      <select id="projSel"></select>
+      <div class="projinfo" id="projInfo"></div>
+    </div>
+    <div class="agents" id="agents"></div>
+    <div class="tasklist" id="tasklist"></div>
+  </aside>
+  <main><div class="wrap" id="detail"><div class="empty">Selecione uma tarefa ou crie uma nova.</div></div></main>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="card newtask">
+    <h3>Nova tarefa</h3>
+    <div class="field"><label for="ntProject">Projeto</label><select id="ntProject"></select></div>
+    <div class="field"><label for="ntWorkflow">Workflow</label><select id="ntWorkflow"></select></div>
+    <div class="field"><label for="ntRequest">O que você quer?</label>
+      <textarea id="ntRequest" placeholder="Ex.: Implementar a esquiva do protagonista (GDD 5.1 e 5.4) na camada Core, com testes."></textarea></div>
+    <div class="field"><label><input type="checkbox" id="ntDry"> Simulação (--dry-run: agentes simulados, sem git e sem testes)</label></div>
+    <div class="toolbar" style="justify-content:flex-end">
+      <button class="btn" id="ntCancel">Cancelar</button>
+      <button class="btn primary" id="ntGo">Iniciar</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const TOKEN = "__ORQ_TOKEN__";
+const STATUS = {
+  new: "nova", running: "em execução", waiting: "aguardando você", paused: "pausada",
+  interrupted: "interrompida", done: "concluída", failed: "falhou", cancelled: "cancelada",
+  elsewhere: "em execução no terminal",
+};
+const ROLE = { planner: "Planejador", developer: "Executor", reviewer: "Revisor", local: "Auxiliar local" };
+const S = { tasks: [], sel: null, detail: null, seq: 0, events: [], tab: "artifacts", art: null,
+  artText: {}, artKey: null, pendingId: null, diff: null, meta: null, rejecting: false };
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(toast._h); toast._h = setTimeout(() => t.classList.remove("on"), 3200);
+}
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    method: opts.method || "GET",
+    headers: opts.body ? { "Content-Type": "application/json", "X-Orq-Token": TOKEN } : { "X-Orq-Token": TOKEN },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const ctype = res.headers.get("content-type") || "";
+  const data = ctype.includes("json") ? await res.json() : await res.text();
+  if (!res.ok) throw new Error((data && data.error) || res.statusText);
+  return data;
+}
+
+/* ---------------------------------------------------------------- markdown */
+function inline(s) {
+  const codes = [];
+  s = s.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+  s = esc(s)
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "<code>$1</code>");
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => "<code>" + esc(codes[+i]) + "</code>");
+}
+function md(src) {
+  const lines = String(src || "").replace(/\r/g, "").split("\n");
+  let html = "", i = 0;
+  const isTable = (l) => /^\s*\|.*\|\s*$/.test(l);
+  while (i < lines.length) {
+    let l = lines[i];
+    if (/^```/.test(l)) {
+      const buf = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+      i++; html += "<pre><code>" + esc(buf.join("\n")) + "</code></pre>"; continue;
+    }
+    if (!l.trim()) { i++; continue; }
+    let m = l.match(/^(#{1,6})\s+(.*)$/);
+    if (m) { const n = Math.min(m[1].length, 4); html += `<h${n}>${inline(m[2])}</h${n}>`; i++; continue; }
+    if (/^\s*(---|\*\*\*)\s*$/.test(l)) { html += "<hr>"; i++; continue; }
+    if (isTable(l) && i + 1 < lines.length && /^\s*\|[\s:\-|]+\|\s*$/.test(lines[i + 1])) {
+      const row = (r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      const head = row(l); i += 2; const body = [];
+      while (i < lines.length && isTable(lines[i])) body.push(row(lines[i++]));
+      html += "<table><thead><tr>" + head.map((c) => `<th>${inline(c)}</th>`).join("") + "</tr></thead><tbody>"
+        + body.map((r) => "<tr>" + r.map((c) => `<td>${inline(c)}</td>`).join("") + "</tr>").join("") + "</tbody></table>";
+      continue;
+    }
+    if (/^>\s?/.test(l)) {
+      const buf = []; while (i < lines.length && /^>\s?/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ""));
+      html += "<blockquote>" + md(buf.join("\n")) + "</blockquote>"; continue;
+    }
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
+      const ordered = /^\s*\d+[.)]\s+/.test(l);
+      const items = [];
+      while (i < lines.length && lines[i].trim()) {
+        const cur = lines[i];
+        if (/^\s*([-*+]|\d+[.)])\s+/.test(cur) && cur.search(/\S/) <= 1) items.push(cur.replace(/^\s*([-*+]|\d+[.)])\s+/, ""));
+        else if (items.length) items[items.length - 1] += "\n" + cur.trim();
+        else break;
+        i++;
+      }
+      html += (ordered ? "<ol>" : "<ul>") + items.map((it) => {
+        const [first, ...rest] = it.split("\n");
+        const sub = rest.length ? md(rest.map((r) => r).join("\n")) : "";
+        return `<li>${inline(first)}${sub}</li>`;
+      }).join("") + (ordered ? "</ol>" : "</ul>");
+      continue;
+    }
+    const buf = [];
+    while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|```|>\s?|\s*([-*+]|\d+[.)])\s+)/.test(lines[i]) && !isTable(lines[i])) buf.push(lines[i++]);
+    if (!buf.length) { html += `<p>${inline(lines[i++])}</p>`; continue; }
+    html += "<p>" + buf.map(inline).join("<br>") + "</p>";
+  }
+  return html;
+}
+
+/* ------------------------------------------------------------------ render */
+function renderAgents() {
+  if (!S.meta) return;
+  $("agents").innerHTML = Object.entries(S.meta.agents).map(([role, a]) =>
+    `<span class="agent ${a.ok ? "ok" : "bad"}" title="${esc(a.detail)}">${esc(ROLE[role] || role)}: ${esc(a.backend)}</span>`).join("");
+}
+const visibleTasks = () => S.tasks.filter((t) => !S.project || t.project === S.project);
+
+function renderProjects() {
+  if (!S.meta) return;
+  const sel = $("projSel");
+  const opts = [`<option value="">Todos os projetos</option>`]
+    .concat(S.meta.projects.map((p) => `<option value="${esc(p.name)}">${esc(p.name)}${p.has_repo ? "" : " (sem repositório)"}</option>`));
+  sel.innerHTML = opts.join("");
+  sel.value = S.project || "";
+  const p = S.meta.projects.find((x) => x.name === S.project);
+  $("projInfo").innerHTML = p
+    ? `${esc(p.description || "")}${p.description ? "<br>" : ""}testes: <code>${esc(p.test_command || "não configurado")}</code>`
+    : "Mostrando tarefas de todos os projetos.";
+}
+
+async function changeProject(name) {
+  try { await api("/api/settings", { method: "POST", body: { current_project: name || null } }); }
+  catch (e) { toast("Erro ao trocar de projeto: " + e.message); return; }
+  S.project = name || null;
+  renderProjects();
+  const vis = visibleTasks();
+  if (S.sel && !vis.some((t) => t.id === S.sel)) {
+    S.sel = null; S.detail = null;
+    $("detail").dataset.task = "";
+    $("detail").innerHTML = '<div class="empty">Selecione uma tarefa ou crie uma nova.</div>';
+  }
+  renderList();
+  if (!S.sel && vis.length) select(vis[0].id);
+}
+$("projSel").onchange = (e) => changeProject(e.target.value);
+
+function renderList() {
+  const el = $("tasklist");
+  const tasks = visibleTasks();
+  if (!tasks.length) { el.innerHTML = `<div class="muted" style="padding:12px">Nenhuma tarefa${S.project ? " em " + esc(S.project) : ""} ainda.</div>`; return; }
+  el.innerHTML = tasks.map((t) => `
+    <button class="task-item ${t.id === S.sel ? "sel" : ""}" data-id="${esc(t.id)}">
+      <div class="t">${esc(t.title)}</div>
+      <div class="m"><span class="badge s-${esc(t.status)}">${esc(STATUS[t.status] || t.status)}</span>
+        ${S.project ? "" : `<span>${esc(t.project)}</span>`}<span>${esc((t.created_at || "").slice(0, 16).replace("T", " "))}</span></div>
+    </button>`).join("");
+  el.querySelectorAll(".task-item").forEach((b) => b.onclick = () => select(b.dataset.id));
+}
+
+function stepsHtml(d) {
+  const waiting = d.status === "waiting";
+  return d.steps.map((s, idx) => {
+    const cur = s.id === d.current_step && !["done", "cancelled"].includes(d.status);
+    const done = s.visits > 0 && !cur;
+    const cls = ["st", cur ? "cur" : "", cur && waiting ? "waiting" : "", done ? "done" : "", s.only_on_failure ? "opt" : ""].join(" ");
+    const mark = done ? "✓" : String(idx + 1);
+    return `<div class="${cls}" title="${esc(s.type)}${s.role ? " · " + esc(ROLE[s.role] || s.role) : ""}${s.only_on_failure ? " · só em caso de falha" : ""}">
+      <div class="dot">${mark}</div><div class="lbl">${esc(s.title)}</div>${s.visits > 1 ? `<div class="x">×${s.visits}</div>` : ""}</div>`;
+  }).join("");
+}
+
+function pendingHtml(p) {
+  if (!p) return "";
+  if (p.kind === "approval") {
+    const L = Object.assign({ approve: "Aprovar", reject: "Pedir ajustes…", close: "Encerrar" }, p.labels || {});
+    const files = (p.files || []).map((f) => `<button class="chip" data-showfile="${esc(f)}">ver ${esc(f)}</button>`).join("");
+    return `<div class="card pending ${p.critical ? "critical" : ""}">
+      <h3>${p.critical ? "Aprovação obrigatória" : "Sua aprovação"}</h3>
+      <p class="msg">${esc(p.message)}</p>
+      ${files ? `<div class="files">${files}</div>` : ""}
+      <div id="rejectBox" style="display:${S.rejecting ? "block" : "none"}">
+        <textarea id="feedback" placeholder="O que precisa mudar? Esse texto vai para o agente na próxima rodada e se soma aos pedidos anteriores."></textarea>
+      </div>
+      <div class="actions">
+        <button class="btn primary" data-act="approve">${esc(L.approve)}</button>
+        <button class="btn" data-act="reject" data-label="${esc(L.reject)}">${S.rejecting ? "Enviar pedido" : esc(L.reject)}</button>
+        ${p.allow_close ? `<button class="btn danger" data-act="close">${esc(L.close)}</button>` : ""}
+        <button class="btn" data-act="pause">Pausar</button>
+      </div></div>`;
+  }
+  if (p.kind === "manual") {
+    const role = ROLE[p.role] || p.role;
+    return `<div class="card pending">
+      <h3>Etapa manual: ${esc(role)}</h3>
+      <ol class="howto">
+        <li>Copie o prompt abaixo.</li>
+        <li>Cole no ${p.mode === "write" ? "agente executor (trabalhando no repositório)" : "Claude web (ou outro assistente)"} e aguarde a resposta.</li>
+        <li>Cole a resposta completa no campo e envie.</li>
+      </ol>
+      <div class="toolbar"><button class="btn small" id="copyPrompt">Copiar prompt</button>
+        <span class="muted">${p.prompt.length.toLocaleString("pt-BR")} caracteres</span></div>
+      <div class="promptbox">${esc(p.prompt)}</div>
+      <textarea id="manualText" placeholder="Cole aqui a resposta do assistente…"></textarea>
+      <div class="actions">
+        <button class="btn primary" data-act="submit">Enviar resposta</button>
+        <button class="btn" data-act="pause">Pausar</button>
+      </div></div>`;
+  }
+  return `<div class="card pending"><h3>Entrada necessária</h3><p class="msg">${esc(p.message)}</p>
+    <textarea id="manualText"></textarea><div class="actions">
+    <button class="btn primary" data-act="submit">Enviar</button><button class="btn" data-act="pause">Pausar</button></div></div>`;
+}
+
+function renderDetail(force) {
+  const d = S.detail, el = $("detail");
+  if (!d) return;
+  const pid = d.pending ? d.pending.id : null;
+  const canResume = ["paused", "interrupted", "new", "failed"].includes(d.status);
+  if (force || !el.dataset.task || el.dataset.task !== d.id) {
+    el.dataset.task = d.id;
+    el.innerHTML = `
+      <div class="head"><div>
+          <h2 id="dTitle"></h2>
+          <div class="meta" id="dMeta"></div>
+        </div><div class="toolbar" id="dTools"></div></div>
+      <div class="card steps" id="dSteps"></div>
+      <div id="dPending"></div>
+      <div id="dFail"></div>
+      <div class="card"><div class="tabs" id="dTabs">
+          <button class="tab" data-tab="artifacts">Documentos</button>
+          <button class="tab" data-tab="diff">Alterações</button>
+          <button class="tab" data-tab="log">Log ao vivo</button>
+          <button class="tab" data-tab="history">Linha do tempo</button>
+          <button class="tab" data-tab="request">Solicitação</button>
+        </div><div class="tabbody" id="dBody"></div></div>`;
+    el.querySelectorAll(".tab").forEach((b) => b.onclick = () => { S.tab = b.dataset.tab; renderTab(true); });
+    S.pendingId = undefined;
+  }
+  $("dTitle").textContent = d.title;
+  $("dMeta").innerHTML = `<span class="badge s-${esc(d.status)}">${esc(STATUS[d.status] || d.status)}</span>
+    <span>${esc(d.project)} · ${esc(d.workflow)}</span>
+    ${d.branch ? `<span>branch <code>${esc(d.branch)}</code>${d.merged ? " (incorporada)" : ""}</span>` : ""}
+    ${d.dry_run ? "<span>simulação</span>" : ""}`;
+  $("dTools").innerHTML = canResume ? `<button class="btn primary" id="resumeBtn">${d.status === "new" ? "Iniciar" : "Retomar"}</button>`
+    : d.status === "elsewhere" ? '<span class="muted" style="max-width:260px;font-size:12.5px">Rodando em outro processo (terminal). Continue por lá, ou encerre-o para retomar aqui.</span>' : "";
+  if (canResume) $("resumeBtn").onclick = resume;
+  if (["running", "waiting"].includes(d.status)) {
+    // Pausa/cancelamento entre etapas (útil com tarefas em paralelo): a etapa atual termina antes.
+    $("dTools").innerHTML = `<button class="btn small" id="ctlPause">Pausar após a etapa</button>
+      <button class="btn small danger" id="ctlCancel">Cancelar após a etapa</button>`;
+    $("ctlPause").onclick = () => control("pause");
+    $("ctlCancel").onclick = () => control("cancel");
+  }
+  if (d.validation && d.validation.status) {
+    const v = d.validation, bm = { true: "bytes idênticos", false: "bytes DIVERGENTES" }[String(v.byte_match)] || "bytes não verificados";
+    $("dMeta").innerHTML += ` <span title="Validação determinística (independente da IA)">validação: <strong>${esc(v.status)}</strong> · ${esc(bm)}</span>`;
+  }
+  $("dSteps").innerHTML = stepsHtml(d);
+  if (pid !== S.pendingId) {
+    S.pendingId = pid; S.rejecting = false;
+    $("dPending").innerHTML = pendingHtml(d.pending);
+    bindPending();
+  }
+  const showFail = d.last_failure && !["done", "cancelled"].includes(d.status);
+  const showPause = d.pause_reason && ["paused", "interrupted"].includes(d.status);
+  setKeepingOpen($("dFail"),
+    (showPause ? `<div class="card pending" style="border-left-color:var(--warn)"><h3>Por que a tarefa pausou</h3>
+      <p class="msg">${esc(d.pause_reason)}</p><p class="muted" style="margin:0">Resolva o ponto acima e clique em <strong>Retomar</strong>.</p></div>` : "")
+    + (showFail ? `<details class="fail"><summary>Última falha (vai para o executor na próxima rodada)</summary><pre>${esc(d.last_failure)}</pre></details>` : "")
+    + (d.human_requests ? `<details class="fail" style="background:var(--panel-2)"><summary style="color:var(--text)">Seus pedidos de ajuste nesta tarefa (executor e revisor recebem todos)</summary><div class="md">${md(d.human_requests)}</div></details>` : ""));
+  renderTab(false);
+}
+
+// A tela se atualiza sozinha a cada poucos segundos. Recriar o HTML fecharia os blocos
+// <details> que o usuário abriu: só reescreve quando o conteúdo muda e, nesse caso,
+// reabre os blocos que estavam abertos (identificados pelo texto do título).
+function setKeepingOpen(el, html) {
+  if (el.dataset.html === html) return;
+  const open = new Set([...el.querySelectorAll("details[open] > summary")].map((s) => s.textContent));
+  el.innerHTML = html;
+  el.dataset.html = html;
+  el.querySelectorAll("details > summary").forEach((s) => { if (open.has(s.textContent)) s.parentElement.open = true; });
+}
+
+function bindPending() {
+  const box = $("dPending");
+  box.querySelectorAll("[data-showfile]").forEach((b) => b.onclick = () => {
+    const a = S.detail.artifacts.find((x) => x.file === b.dataset.showfile);
+    if (a) { S.tab = "artifacts"; S.art = a.name; renderTab(true); $("dBody").scrollIntoView({ behavior: "smooth" }); }
+  });
+  const copy = $("copyPrompt");
+  if (copy) copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(S.detail.pending.prompt); toast("Prompt copiado. Cole no assistente."); }
+    catch { toast("Não consegui copiar; selecione o texto manualmente."); }
+  };
+  box.querySelectorAll("[data-act]").forEach((b) => b.onclick = async () => {
+    const act = b.dataset.act, p = S.detail.pending;
+    if (act === "reject" && !S.rejecting) {
+      S.rejecting = true; $("rejectBox").style.display = "block"; b.textContent = "Enviar pedido"; $("feedback").focus(); return;
+    }
+    if (act === "close" && !confirm("Encerrar a tarefa sem incorporar? A branch fica preservada para revisão manual.")) return;
+    const body = { pending_id: p.id, action: act };
+    if (act === "reject") {
+      body.feedback = $("feedback").value.trim();
+      if (!body.feedback) { toast("Escreva o que precisa mudar."); return; }
+    }
+    if (act === "submit") {
+      body.text = $("manualText").value;
+      if (!body.text.trim()) { toast("Cole a resposta antes de enviar."); return; }
+    }
+    box.querySelectorAll("button").forEach((x) => x.disabled = true);
+    const done = { pause: "Tarefa pausada.", reject: "Pedido enviado ao agente.", close: "Tarefa encerrada sem incorporar." };
+    try { await api(`/api/tasks/${S.sel}/answer`, { method: "POST", body }); toast(done[act] || "Enviado."); }
+    catch (e) { toast("Erro: " + e.message); box.querySelectorAll("button").forEach((x) => x.disabled = false); }
+    refresh();
+  });
+}
+
+async function renderTab(force) {
+  const d = S.detail, body = $("dBody");
+  if (!d || !body) return;
+  document.querySelectorAll("#dTabs .tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === S.tab));
+  if (S.tab === "artifacts") {
+    const arts = d.artifacts.filter((a) => a.name !== "request");
+    if (!arts.length) { body.innerHTML = '<div class="muted">Nenhum documento ainda.</div>'; S.artKey = null; return; }
+    if (!S.art || !arts.find((a) => a.name === S.art)) S.art = [...arts].sort((a, b) => b.mtime - a.mtime)[0].name;
+    const a = arts.find((x) => x.name === S.art);
+    const key = `${d.id}:${a.file}:${a.mtime}:${a.size}`;
+    if (!force && key === S.artKey) return;
+    S.artKey = key;
+    const chips = arts.map((x) => `<button class="chip ${x.name === S.art ? "on" : ""}" data-art="${esc(x.name)}">${esc(x.file)}</button>`).join("");
+    body.innerHTML = `<div class="chips">${chips}</div><div class="md" id="artView"><span class="muted">carregando…</span></div>`;
+    body.querySelectorAll("[data-art]").forEach((c) => c.onclick = () => { S.art = c.dataset.art; renderTab(true); });
+    try { const txt = await api(`/api/tasks/${d.id}/file?name=${encodeURIComponent(a.file)}`); $("artView").innerHTML = md(txt); }
+    catch (e) { $("artView").textContent = "Erro: " + e.message; }
+    return;
+  }
+  S.artKey = null;
+  if (S.tab === "diff") {
+    if (!force && body.dataset.tab === "diff") return;
+    body.dataset.tab = "diff";
+    body.innerHTML = '<span class="muted">carregando…</span>';
+    try {
+      const r = await api(`/api/tasks/${d.id}/diff`);
+      if (!r.available) { body.innerHTML = `<div class="muted">${esc(r.reason)}</div>`; return; }
+      const lines = r.diff.split("\n").map((l) => {
+        const c = l.startsWith("diff --git") ? "f" : l.startsWith("@@") ? "h" : (l.startsWith("+") && !l.startsWith("+++")) ? "a"
+          : (l.startsWith("-") && !l.startsWith("---")) ? "d" : "";
+        return `<div class="${c}">${esc(l)}</div>`;
+      }).join("");
+      body.innerHTML = `<div class="toolbar" style="justify-content:space-between;margin-bottom:10px">
+          <span class="muted">branch <code>${esc(r.branch)}</code> comparada com a base</span>
+          <button class="btn small" id="diffReload">Atualizar</button></div>
+        <pre class="promptbox" style="max-height:none">${esc(r.stat || "(sem alterações)")}</pre>
+        ${r.diff ? `<div class="diff">${lines}</div>` : ""}${r.truncated ? '<p class="muted">diff truncado</p>' : ""}`;
+      $("diffReload").onclick = () => renderTab(true);
+    } catch (e) { body.innerHTML = "Erro: " + esc(e.message); }
+    return;
+  }
+  body.dataset.tab = S.tab;
+  if (S.tab === "log") {
+    let box = $("logBox");
+    if (!box || force) { body.innerHTML = '<div class="log" id="logBox"></div><p class="muted" style="margin:8px 0 0">Mostra o que aconteceu desde que esta interface iniciou a tarefa.</p>'; box = $("logBox"); box.dataset.n = "0"; }
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    const n = +box.dataset.n;
+    const frag = S.events.slice(n).map((e) => `<div class="${esc(e.level)}"><span class="ts">${esc(e.ts)}</span>${esc(e.text)}</div>`).join("");
+    if (frag) box.insertAdjacentHTML("beforeend", frag);
+    box.dataset.n = String(S.events.length);
+    if (!S.events.length && !box.innerHTML) box.innerHTML = '<span class="muted">Sem eventos nesta sessão.</span>';
+    if (atBottom || force) box.scrollTop = box.scrollHeight;
+    return;
+  }
+  if (S.tab === "history") {
+    const key = "h" + d.history.length;
+    if (!force && body.dataset.key === key) return;
+    body.dataset.key = key;
+    body.innerHTML = `<table class="hist"><thead><tr><th>Horário</th><th>Etapa</th><th>Evento</th><th>Detalhe</th></tr></thead><tbody>
+      ${[...d.history].reverse().map((h) => `<tr><td class="muted">${esc((h.ts || "").replace("T", " "))}</td><td>${esc(h.step)}</td>
+        <td>${esc(h.event)}</td><td>${esc((h.detail || "").split("\n")[0])}</td></tr>`).join("")}</tbody></table>`;
+    return;
+  }
+  if (S.tab === "request") {
+    if (!force && body.dataset.key === "req" + d.id) return;
+    body.dataset.key = "req" + d.id;
+    body.innerHTML = `<div class="md">${md(d.request)}</div><p class="muted">Pasta: <code>${esc(d.dir)}</code></p>`;
+  }
+}
+
+/* ------------------------------------------------------------------ dados */
+async function loadMeta() {
+  try {
+    S.meta = await api("/api/meta");
+    S.project = S.meta.current_project || null;
+    renderAgents(); renderProjects();
+  } catch (e) { toast("Erro ao carregar configuração: " + e.message); }
+}
+async function refresh() {
+  try {
+    S.tasks = await api("/api/tasks");
+    renderList();
+    if (S.sel) {
+      const d = await api(`/api/tasks/${S.sel}?since=${S.seq}`);
+      if (d.events.length) { S.events.push(...d.events); if (S.events.length > 4000) S.events.splice(0, S.events.length - 4000); }
+      S.seq = d.events_seq;
+      S.detail = d;
+      renderDetail(false);
+    }
+  } catch (e) { /* servidor reiniciando; tenta de novo */ }
+}
+function select(id) {
+  if (S.sel === id) return;
+  S.sel = id; S.seq = 0; S.events = []; S.art = null; S.artKey = null; S.detail = null; S.pendingId = undefined;
+  $("detail").dataset.task = "";
+  $("detail").innerHTML = '<div class="empty">carregando…</div>';
+  try { history.replaceState(null, "", "#" + id); } catch {}
+  refresh();
+}
+async function control(action) {
+  try { await api(`/api/tasks/${S.sel}/control`, { method: "POST", body: { action } });
+        toast(action === "pause" ? "A tarefa pausa ao terminar a etapa atual." : "A tarefa é cancelada ao terminar a etapa atual."); }
+  catch (e) { toast("Erro: " + e.message); }
+  refresh();
+}
+async function resume() {
+  try { await api(`/api/tasks/${S.sel}/start`, { method: "POST", body: {} }); toast("Tarefa retomada."); }
+  catch (e) { toast("Erro: " + e.message); }
+  refresh();
+}
+
+/* ------------------------------------------------------------- nova tarefa */
+function openNew() {
+  if (!S.meta) return;
+  $("ntProject").innerHTML = S.meta.projects.map((p) => `<option value="${esc(p.name)}">${esc(p.name)}${p.has_repo ? "" : " (sem repositório)"}</option>`).join("");
+  $("ntWorkflow").innerHTML = S.meta.workflows.map((w) => `<option ${w === "feature_development" ? "selected" : ""}>${esc(w)}</option>`).join("");
+  const last = S.project || (() => { try { return localStorage.getItem("orq.project"); } catch { return null; } })();
+  if (last && S.meta.projects.some((p) => p.name === last)) $("ntProject").value = last;
+  $("overlay").classList.add("on"); $("ntRequest").focus();
+}
+$("newBtn").onclick = openNew;
+$("ntCancel").onclick = () => $("overlay").classList.remove("on");
+$("overlay").onclick = (e) => { if (e.target === $("overlay")) $("overlay").classList.remove("on"); };
+$("ntGo").onclick = async () => {
+  const body = { project: $("ntProject").value, workflow: $("ntWorkflow").value, request: $("ntRequest").value, dry_run: $("ntDry").checked };
+  if (!body.request.trim()) { toast("Descreva a tarefa."); return; }
+  $("ntGo").disabled = true;
+  try {
+    const r = await api("/api/tasks", { method: "POST", body });
+    try { localStorage.setItem("orq.project", body.project); } catch {}
+    $("overlay").classList.remove("on"); $("ntRequest").value = "";
+    await refresh(); select(r.id);
+  } catch (e) { toast("Erro: " + e.message); }
+  $("ntGo").disabled = false;
+};
+
+loadMeta().then(() => refresh()).then(() => {
+  const h = location.hash.slice(1);
+  const vis = visibleTasks();
+  if (h && vis.some((t) => t.id === h)) select(h);
+  else if (vis.length) select(vis[0].id);
+});
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

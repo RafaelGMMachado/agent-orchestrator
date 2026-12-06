@@ -1,0 +1,92 @@
+# Fecha a Fase 3 do executável principal: o build gera o ELF INTEIRO e ele precisa ter o mesmo SHA-256
+# do ELF de referência. Serial (trava "integracao"): edita entry.ld / build_ee_entry.ps1.
+# Uso: python main.py run -p JLH-PS2-Recomp -w ps2_elf_full "Reconstruir o SLUS_213.04 inteiro"
+name: ps2_elf_full
+description: Inclui os dados no build e reconstrói o ELF inteiro até o SHA-256 bater (serial).
+resource_locks: ["integracao:{{project.name}}"]
+
+steps:
+  - id: branch
+    type: git_branch
+
+  - id: build_elf
+    title: ELF inteiro (Codex)
+    type: agent
+    role: developer
+    output: implementation.md
+    max_visits: 5
+    prompt: |
+      ## Tarefa
+      {{task.request}}
+
+      Você está numa cópia de trabalho própria (git worktree). Leia o README, `docs/PHASE_PLAN.md` e
+      `tools/build_ee_entry.ps1` (só o necessário) e confira `git status` antes de mudar algo.
+      Os dados do jogo (`local-data/`) só existem no repositório principal: o build já usa
+      `$env:ORQ_MAIN_REPO` para achar o ELF de referência; faça o mesmo para qualquer leitura nova.
+
+      ## Situação
+      - `.text` inteiro (0x00100000–0x0039FFD7) já é remontado pelo build com byte gate.
+      - `src/asm/ee/data/data_*.s` (8 arquivos, já validados um a um) cobrem 0x0039FFD8–0x003FA827:
+        `.vutext`, `.data`, `.rodata`, `.gcc_except_table`, `.sdata`. Cada pedaço é uma seção de entrada
+        com o nome da seção de origem e o endereço (ex.: `.rodata.d_003c8200`); padding entre seções
+        fica com a seção seguinte.
+      - Layout do ELF de referência: um PT_LOAD (offset 0x1000, vaddr 0x00100000, filesz 0x2FA828,
+        memsz 0x616474, flags RWX, align 0x1000); entry 0x0031BFB8; e_flags 0x20924001; 27 seções.
+        Depois do segmento, no arquivo: `.reginfo`, overlays `.DVP.overlay..*`, `.debug_str`,
+        `.DVP.ovlystrtab`, `.DVP.ovlytab`, `.shstrtab` e a tabela de seções em 0x003008D4 (fim do
+        arquivo 0x00300D0C). Confira tudo você mesmo nos cabeçalhos do ELF; não confie só nisto.
+
+      ## O que fazer
+      1. Segmento carregado: inclua os `data_*.s` no build (assembler + `src/asm/ee/entry.ld`, em ordem
+         de endereço, logo depois do código) e estenda o byte gate para 0x00100000..0x003FA827
+         (`expectedLength` 0x2FA828), contíguo. Mantenha a checagem do SHA-256 fixado da referência.
+         Rode `. .\tools\ps2dev-env.ps1; .\tools\build_ee_entry.ps1` até "Byte match aprovado".
+      2. ELF inteiro: produza `local-data/build/ee-entry/SLUS_213.04` (ou nome equivalente documentado)
+         cujo SHA-256 seja igual ao fixado (9f21fe99...). Abordagem recomendada, determinística:
+         um "contêiner" em assembly (`src/asm/ee/elf_container.s` ou similar) com o cabeçalho ELF, o
+         program header e o padding até 0x1000, depois `.incbin` do segmento REMONTADO pelo passo 1
+         (nunca do ELF de referência), depois o conteúdo não carregado e a tabela de seções; montado e
+         convertido com `objcopy -O binary`. O conteúdo fixo do contêiner pode ser gerado por um script
+         versionado em `tools/` que lê o ELF de referência (como os outros geradores); explique o que
+         cada parte é em comentários. Se preferir fazer o ld gerar as seções de verdade, tudo bem, desde
+         que o resultado bata.
+      3. O build deve imprimir o SHA-256 do ELF reconstruído e falhar se ele não for o fixado, além
+         do byte gate do segmento. Comparação do arquivo inteiro: primeiras diferenças com offset.
+      4. Atualize `docs/PHASE_PLAN.md` (Phase 3 progress) com números verificados. Corrija lá também a
+         contagem de trechos pre_entry (são 17, não 16). Diga que o executável principal é reconstruído
+         byte a byte, que o boot no emulador ainda NÃO foi verificado e que módulos IRX ainda não estão
+         no escopo (decisão pendente). NÃO declare o jogo jogável.
+      - Não altere o conteúdo dos `.s` de código/dados já validados sem necessidade.
+      - Nunca copie o ELF de referência para o git nem use `.incbin` dele.
+      - Não faça commit, branch, merge nem push.
+
+      ## Falha anterior a corrigir
+      {{last_failure | (nenhuma — primeira rodada)}}
+
+      ## Pedidos do desenvolvedor
+      {{human_requests | (nenhum)}}
+
+      Responda em português: Resumo; Arquivos alterados; como o ELF é montado (o que é remontado e o
+      que é contêiner fixo); faixa/bytes verificados; o SHA-256 obtido; a última linha do build. Termine
+      com ARQUITETURA_ALTERADA: SIM ou ARQUITETURA_ALTERADA: NAO.
+
+  - id: verify
+    title: Build principal + SHA-256 do ELF (determinístico)
+    type: verify
+    required: true
+    on_fail: build_elf
+    commands:
+      - name: build_ee_entry
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_ee_entry.ps1"
+
+  - id: report
+    type: report
+    output: report.md
+
+  - id: merge
+    type: merge
+    on_revise: build_elf
+    require_validation: true

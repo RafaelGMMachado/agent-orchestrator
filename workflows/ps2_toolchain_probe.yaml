@@ -1,0 +1,66 @@
+# Fase 4 (toolchain): escrever C/C++ para UMA função pequena do jogo e descobrir quais compiladores
+# candidatos + flags reproduzem os bytes exatos. SOMENTE LEITURA: nada no repositório muda; cada tarefa
+# escreve só na própria pasta (código de teste, objetos, resultado). Paralelizável.
+# O agente propõe o código; quem decide é o verificador determinístico (probe_compile.py).
+# Criação: python main.py funcoes importar <faixas> -p PROJETO -w ps2_toolchain_probe --analista codex --listagem <disasm>
+name: ps2_toolchain_probe
+description: Testa compiladores candidatos com código C/C++ que precisa reproduzir uma função byte a byte.
+access: read_only
+
+steps:
+  - id: probe
+    title: Código de teste da função (IA)
+    type: agent
+    role: analyst
+    output: probe.md
+    max_visits: 10
+    prompt: |
+      ## Tarefa
+      Escreva código C (ou C++, se a função for claramente um método) que, compilado pelo compilador
+      original do jogo, gere EXATAMENTE os bytes da função abaixo. O objetivo é identificar o
+      compilador e as flags; não é documentar a função.
+
+      {{artifacts.function_context}}
+
+      ## O que já se sabe
+      - Jogo em C++ compilado com GCC 2.9x para o EE. Já reproduzido byte a byte: SN Systems ProDG,
+        ee-gcc 2.95.x, `-O2 -G8`, assembler `ps2eeas` 1.8.19 + regra de laço curto (o verificador já testa
+        essas combinações e outras; você só escreve o código).
+      - Laço curto: o assembler do jogo completa com `nop` todo laço de menos de 6 instruções (contando
+        desvio e delay slot), logo antes do desvio. Esses `nop`s NÃO vêm do C: não tente reproduzi-los.
+      - Registradores: a0–a3 = argumentos, v0 = retorno; `daddu rd,rs,$zero` é `move`; `sll $zero,$zero,0`
+        é `nop` (pares de nop antes de um laço = alinhamento do laço feito pelo compilador).
+      - Acesso relativo a `$gp` = variável pequena global (`-G` > 0); `lui`+offset = global/estática normal.
+      - Estruturas: declare com padding (`char pad[N]`) para chegar aos offsets exatos.
+      - Globais em endereços fixos: declare `extern` com o tipo certo (o verificador ignora o valor do
+        endereço nas relocações, só compara o opcode).
+
+      ## Regras
+      - O nome da função no código TEM que ser exatamente `{{task.params.function.name}}` (ou um método
+        cujo nome contenha isso).
+      - Não use includes nem bibliotecas; declare tudo no próprio arquivo.
+      - Somente leitura: não crie nem altere arquivos.
+
+      ## Resultado anterior do verificador
+      {{last_failure | (nenhum — primeira tentativa)}}
+
+      ## Resposta
+      Explique em 2–5 linhas a ideia do código e o que mudou desde a tentativa anterior. Termine com UM
+      bloco ```c (ou ```cpp) contendo o arquivo completo.
+
+  - id: verify
+    title: Compiladores candidatos x bytes originais (determinístico)
+    type: verify
+    required: true
+    on_fail: probe
+    max_visits: 10
+    commands:
+      - name: probe_compile
+        kind: compare
+        writes: task
+        timeout: 900
+        command: "python \"{{project.vars.orq_tools}}/probe_compile.py\" --markdown \"{{task.dir}}/probe.md\" --function {{task.params.function.name}} --start {{task.params.function.entry}} --end {{task.params.function.end}} --elf \"{{project.vars.reference_elf}}\" --workdir \"{{task.dir}}/probe\" --out \"{{task.dir}}/probe_result.json\" --only sn-"
+
+  - id: report
+    type: report
+    output: report.md

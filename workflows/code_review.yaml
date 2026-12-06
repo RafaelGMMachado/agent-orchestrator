@@ -1,0 +1,34 @@
+# Revisão de código geral (somente análise):
+# revisor lê o repositório inteiro -> relatório. Não cria branch, não altera código nem faz merge.
+# As correções escolhidas a partir do relatório viram tarefas separadas (feature_development ou bug_fix).
+
+name: code_review
+description: Revisa o código do projeto e gera um relatório de problemas e melhorias, sem alterar nada.
+
+steps:
+  - id: review
+    title: Revisão de código geral
+    type: agent
+    role: reviewer
+    output: review.md
+    prompt: |
+      ## Escopo da revisão
+      {{task.request}}
+
+      Esta é uma revisão SOMENTE DE ANÁLISE: não proponha diff aplicado e não emita
+      veredito de aprovação. Investigue o repositório e produza um relatório em
+      português com os achados ordenados por gravidade. Para cada achado:
+      - arquivo e linha;
+      - o problema em uma frase;
+      - cenário concreto em que ele aparece (entrada/estado -> resultado errado);
+      - correção sugerida e tamanho estimado (pequena / média / grande);
+      - categoria: bug, robustez, desempenho, arquitetura, duplicação/simplificação,
+        legibilidade, testes ou documentação.
+      Separe no fim: (1) bugs que afetam o jogo hoje, (2) riscos que dependem de
+      configuração, (3) melhorias de código, (4) lacunas de teste. Não invente
+      problemas: se não tiver certeza, marque como "a confirmar" e diga como confirmar.
+
+  - id: report
+    title: Relatório final
+    type: report
+    output: report.md

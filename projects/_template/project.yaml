@@ -1,0 +1,39 @@
+# Configuração do projeto
+name: NOME_DO_PROJETO
+description: ""
+# Caminho do repositório git do projeto (absoluto ou relativo a esta pasta).
+repo: ""
+base_branch: main
+branch_prefix: feature/     # o executor trabalha em feature/<id-da-tarefa>
+# Comando que roda os testes (obrigatório na prática: toda implementação precisa de testes)
+test_command: ""
+auto_commit: true           # commita cada rodada do executor na branch da tarefa
+# Alterações nestes caminhos (glob, relativos ao repo) exigem autorização humana.
+protected_paths: []
+# Documentos do repositório que os agentes devem consultar.
+docs: []
+
+# Opcional: sobrescreve a configuração global (config.yaml) SÓ neste projeto.
+# Chaves permitidas: agents, backends, engine, safety. Exemplo:
+# config:
+#   agents:
+#     developer:
+#       reasoning_effort: medium
+#   engine:
+#     max_visits_per_step: 4
+
+# Opcional (análise de funções / lotes paralelos; veja docs/FUNCOES_PS2.md):
+# worktrees_dir: "C:/caminho/fora/do/repo/worktrees"
+# parallel:
+#   max_tasks: 2            # padrão 1 = uma tarefa por vez neste projeto
+# read_only_paths: ["dados-originais/**"]
+# vars:
+#   reference_elf: "C:/caminho/para/o/ELF"
+# verification:
+#   commands:
+#     - name: compare
+#       kind: compare
+#       builtin: compare_bytes
+#       reference: "{{project.vars.reference_elf}}"
+#       candidate: "{{workdir}}/build/saida.elf"
+#       writes: none

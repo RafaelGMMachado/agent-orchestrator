@@ -1,0 +1,146 @@
+# Engenharia reversa: investigar formato -> aprovar -> ferramenta de extração
+# -> testes -> análise local da saída -> revisão rigorosa -> merge.
+# Os arquivos originais (ISO, assets extraídos) devem estar em
+# protected_paths no project.yaml: qualquer alteração neles exige sua autorização.
+name: reverse_engineering
+description: Investiga formatos de arquivo e cria ferramentas de extração sem tocar nos originais.
+
+steps:
+  - id: research
+    title: Pesquisa do formato
+    type: agent
+    role: planner
+    output: plan.md
+    prompt: |
+      ## Objetivo
+      {{task.request}}
+
+      ## Feedback humano sobre a pesquisa anterior (acumulado: todas as rejeições)
+      {{feedback | (primeira versão)}}
+
+      ## Versão anterior (se houver)
+      Se existir uma versão anterior abaixo, AJUSTE-A: aplique TODOS os pontos de
+      feedback acima (de todas as rejeições, não só da última) e mantenha o que
+      não foi criticado. Não reescreva do zero nem descarte correções já pedidas.
+
+      {{artifacts.plan | (primeira versão)}}
+
+      Investigue o formato/estrutura envolvida usando o código e a documentação
+      existentes. Separe claramente: FATOS VERIFICADOS (com offsets, tamanhos,
+      exemplos) x HIPÓTESES (e como validá-las). Depois proponha um plano para
+      uma ferramenta/código que leia os dados SEM modificar os arquivos
+      originais, com testes baseados em amostras pequenas ou sintéticas.
+      Caminhos protegidos: {{project.protected_paths | nenhum}}.
+
+  - id: approve_plan
+    title: Aprovação da pesquisa e do plano
+    type: approval
+    show: [plan]
+    on_reject: research
+    message: |
+      Revise fatos x hipóteses e o plano.
+      Em engenharia reversa, uma interpretação errada compromete arquivos inteiros.
+
+  - id: branch
+    type: git_branch
+
+  - id: implement
+    title: Ferramenta de extração
+    type: agent
+    role: developer
+    output: implementation.md
+    prompt: |
+      ## Objetivo
+      {{task.request}}
+
+      ## Plano aprovado
+      {{artifacts.plan}}
+
+      ## Pedidos de ajuste do desenvolvedor nesta tarefa (TODOS devem estar atendidos)
+      {{human_requests | (nenhum)}}
+
+      ## Falha ou revisão anterior a corrigir
+      {{last_failure | (nenhuma — primeira rodada)}}
+
+      Se houver uma revisão ou falha acima, trate TODOS os itens bloqueantes e importantes
+      (não só um) e todos os pedidos do desenvolvedor. No relato, inclua a seção
+      "Itens da revisão" listando cada item e como foi resolvido (ou por que não se aplica).
+
+      Implemente conforme o plano. Os arquivos originais são SOMENTE LEITURA:
+      escreva saídas em pastas novas. Valide cabeçalhos/magic numbers e falhe
+      com mensagens claras quando o formato não bater com o esperado.
+      Inclua testes com amostras sintéticas.
+
+  - id: test
+    type: command
+    command: "{{project.test_command}}"
+    output: test_results.md
+    on_fail: diagnose
+
+  - id: diagnose
+    type: agent
+    role: local
+    output: diagnosis.md
+    only_on_failure: true
+    append_to_failure: true
+    next: implement
+    prompt: |
+      Os testes da ferramenta de extração falharam. Analise a saída e aponte
+      se o problema parece ser de interpretação do formato (offset, endianness,
+      alinhamento, compressão) ou de código:
+
+      {{last_failure}}
+
+  - id: analyze_output
+    title: Análise auxiliar dos resultados
+    type: agent
+    role: local
+    output: output_analysis.md
+    prompt: |
+      Resuma em até 15 linhas o que os testes abaixo demonstram sobre o formato
+      e o que ainda permanece hipótese.
+
+      {{artifacts.test_results}}
+
+  - id: review
+    title: Revisão rigorosa
+    type: agent
+    role: reviewer
+    output: review.md
+    verdict: true
+    on_fail: implement
+    prompt: |
+      ## Objetivo
+      {{task.request}}
+
+      ## Pesquisa e plano aprovados
+      {{artifacts.plan}}
+
+      ## Relato do executor
+      {{artifacts.implementation}}
+
+      ## Testes
+      {{artifacts.test_results}}
+
+      ## Análise auxiliar
+      {{artifacts.output_analysis}}
+
+      ## Pedidos de ajuste do desenvolvedor nesta tarefa
+      {{human_requests | (nenhum)}}
+      Se houver pedidos acima, confira um a um se foram atendidos; pedido não atendido é bloqueante.
+
+      ## Diff
+      ```diff
+      {{git.diff | (diff indisponível)}}
+      ```
+
+      Verifique com rigor: os arquivos originais ficaram intactos? As
+      interpretações do formato correspondem ao que foi verificado ou são
+      hipóteses não declaradas? Há validação de entrada?
+
+  - id: report
+    type: report
+    output: report.md
+
+  - id: merge
+    type: merge

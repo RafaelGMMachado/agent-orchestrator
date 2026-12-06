@@ -1,0 +1,129 @@
+# Fase 5: censo honesto das funções + harness diferencial (função em C trocada no build relocável).
+# Quem decide não é o agente: SHA-256 do ELF com e sem as funções em C, gate do censo
+# (check_census.py) e gate de deslocamento (check_shift.py --asm) com as funções em C no build.
+# Uso: python main.py run -p JLH-PS2-Recomp -w ps2_phase5 -f pedido.md
+name: ps2_phase5
+description: Censo das funções do ELF principal e funções em C integradas ao build relocável com SHA-256 idêntico.
+resource_locks: ["integracao:{{project.name}}"]
+
+steps:
+  - id: branch
+    type: git_branch
+
+  - id: build
+    title: Censo + harness diferencial (Codex)
+    type: agent
+    role: developer
+    output: implementation.md
+    max_visits: 8
+    timeout: 10800
+    prompt: |
+      ## Tarefa
+      {{task.request}}
+
+      Você está numa cópia de trabalho própria (git worktree) da branch `{{git.branch}}`. Leia
+      `README.md`, `docs/PHASE_PLAN.md` (tabela de fases, "Phase 2", "Phase 4", "Relocatable build"),
+      `tools/build_relocatable.ps1`, `tools/relocatable_link.py`, `tools/probe_compile.py`,
+      `toolchain/probes.tsv` e `git log --oneline -8` antes de mudar algo. Os dados do jogo
+      (`local-data/`) só existem no repositório principal: use `$env:ORQ_MAIN_REPO` para achar o ELF
+      de referência (`local-data/target/SLUS_213.04`).
+
+      ## Como você é verificado (rode antes de terminar; o verificador roda os mesmos comandos)
+      Use `<x>` fora do git (ex.: `local-data/build/phase5`).
+      - `tools/build_ee_entry.ps1` (build antigo) continua aprovando.
+      - `tools/build_relocatable.ps1 -OutDir <x>/base` (build normal, COM as funções em C) e
+        `tools/build_relocatable.ps1 -OutDir <x>/asm -AsmOnly` (sem nenhuma função em C): os dois têm
+        que gerar `SLUS_213.04` com o SHA-256 9f21fe99c96ddad20316b125541baca8b9094a2234b0adf22bc0d8c4b0ba6337
+        (`python "{{project.vars.orq_tools}}/check_sha.py" <x>/base/SLUS_213.04`).
+      - `python "{{project.vars.orq_tools}}/check_census.py" --census docs/census/functions.json --reference <ELF de referência> --c-list src/c/functions.tsv --asm splat/asm/cod/000000.s`
+        (leia o cabeçalho desse script: formato do JSON, origens e tipos de lacuna aceitos).
+      - Com as funções em C no build, `-Shift textstart -ShiftBytes 2048` e `-Shift data -ShiftBytes 2048`
+        passam em `python "{{project.vars.orq_tools}}/check_shift.py" --base <x>/base/SLUS_213.04 --shifted <x>/S/SLUS_213.04 --shift-json <x>/S/shift.json --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s`.
+
+      ## Regras
+      - `local-data/` fora do git; nunca versione bytes do ELF de referência além do que os `.s` já
+        contêm; nunca `.incbin` do ELF de referência. Não modifique nem execute a ISO.
+      - Nenhuma dependência nova. Compiladores só os já instalados em `E:\Tools\JusticeLeagueHeroes\compilers`.
+      - Não altere `splat/asm/` (é a saída do splat que os gates leem) nem as listas
+        `splat/literal_words.txt`, `splat/literal_allowlist.txt`, `splat/split_lo.txt`, salvo se o
+        pedido disser.
+      - Commits pequenos na branch atual, mensagens neutras, sem menção a IA, sem `Co-Authored-By`.
+        Não faça merge, não troque de branch, não faça push.
+      - Se travar em algo que exija mudar a abordagem, pare e explique.
+
+      ## Falha anterior a corrigir
+      {{last_failure | (nenhuma — primeira rodada)}}
+
+      ## Pedidos do desenvolvedor
+      {{human_requests | (nenhum)}}
+
+      Responda em português: Resumo; Arquivos criados/alterados; como o build integra uma função em C;
+      SHA-256 dos dois builds; saída do gate do censo (contagens por origem); última linha de cada gate
+      de deslocamento; limitações. Termine com ARQUITETURA_ALTERADA: SIM ou ARQUITETURA_ALTERADA: NAO.
+
+  - id: verify
+    title: SHA-256 com e sem C + censo + deslocamentos (determinístico)
+    type: verify
+    required: true
+    on_fail: build
+    max_visits: 8
+    commands:
+      - name: build_antigo
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_ee_entry.ps1"
+      - name: build_base
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/base\""
+      - name: sha_base
+        kind: compare
+        writes: none
+        timeout: 120
+        command: "python \"{{project.vars.orq_tools}}/check_sha.py\" \"{{task.dir}}/reloc/base/SLUS_213.04\" --reference \"{{project.vars.reference_elf}}\""
+      - name: build_asm_only
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/asm\" -AsmOnly"
+      - name: sha_asm_only
+        kind: compare
+        writes: none
+        timeout: 120
+        command: "python \"{{project.vars.orq_tools}}/check_sha.py\" \"{{task.dir}}/reloc/asm/SLUS_213.04\" --reference \"{{project.vars.reference_elf}}\""
+      - name: censo
+        kind: compare
+        writes: none
+        timeout: 300
+        command: "python \"{{project.vars.orq_tools}}/check_census.py\" --census docs/census/functions.json --reference \"{{project.vars.reference_elf}}\" --c-list src/c/functions.tsv --asm splat/asm/cod/000000.s"
+      - name: build_shift_textstart
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/textstart\" -Shift textstart -ShiftBytes 2048"
+      - name: shift_textstart
+        kind: compare
+        writes: task
+        timeout: 600
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/textstart/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/textstart/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s"
+      - name: build_shift_data
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data\" -Shift data -ShiftBytes 2048"
+      - name: shift_data
+        kind: compare
+        writes: task
+        timeout: 600
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/data/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/data/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s"
+
+  - id: report
+    type: report
+    output: report.md
+
+  - id: merge
+    type: merge
+    on_revise: build
+    require_validation: true

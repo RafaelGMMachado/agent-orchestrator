@@ -1,0 +1,63 @@
+# Diagnóstico: builds deslocados em 2 KB com o ponto de inserção escolhido (dentro do .data,
+# no início de .rodata/.sdata/.bss, ou só no fim da imagem), para localizar por busca binária,
+# testando no emulador, o objeto que quebra quando muda de lugar. Não faz merge.
+# Os deslocamentos dentro do .bss não mudam o tamanho do arquivo; para eles não roda o gate.
+# Uso: python main.py run -p JLH-PS2-Recomp -w ps2_shift_probe --branch <branch> "<pedido>"
+name: ps2_shift_probe
+description: Builds de diagnóstico com o deslocamento em pontos escolhidos (sem merge).
+resource_locks: ["integracao:{{project.name}}"]
+
+steps:
+  - id: branch
+    type: git_branch
+
+  - id: verify
+    title: Builds de diagnóstico + gate de deslocamento
+    type: verify
+    required: true
+    max_visits: 1
+    commands:
+      - name: build_base
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/base\""
+      - name: sha_base
+        kind: compare
+        writes: none
+        timeout: 120
+        command: "python \"{{project.vars.orq_tools}}/check_sha.py\" \"{{task.dir}}/reloc/base/SLUS_213.04\" --reference \"{{project.vars.reference_elf}}\""
+      - name: build_data_3aee04
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee04\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE04"
+      - name: build_data_3aee08
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee08\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE08"
+      - name: build_data_3aee0c
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee0c\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE0C"
+      - name: build_data_3aee10
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee10\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE10"
+      - name: build_data_3aee18
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee18\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE18"
+      - name: build_data_3aee20
+        kind: build
+        writes: repo
+        timeout: 2400
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee20\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE20"
+
+  - id: report
+    type: report
+    output: report.md
