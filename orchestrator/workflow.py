@@ -50,13 +50,31 @@ def architecture_changed(text: str) -> bool:
     return bool(matches) and matches[-1].upper() == "SIM"
 
 
+def apply_task_agents(cfg: dict, task_agents: dict) -> dict:
+    """Agentes da tarefa (params.agents) sobre a configuração. Se a tarefa troca o backend de um papel
+    (ex.: divisão do lote com --backends claude:1,codex:1), as opções do papel no config.yaml (model,
+    reasoning_effort...) eram do OUTRO backend e não valem: o papel recomeça só com o fallback (o backend
+    original) e o que a tarefa definiu. Sem isso, o Codex recebia `--model sonnet`."""
+    out = _deep_merge(cfg, {})
+    agents = out.setdefault("agents", {})
+    for role, entry in (task_agents or {}).items():
+        base = agents.get(role) or {}
+        if isinstance(entry, dict) and entry.get("backend") and entry["backend"] != base.get("backend"):
+            fresh = {"fallback": base.get("backend") or base.get("fallback") or "manual"}
+            fresh.update(entry)
+            agents[role] = fresh
+        else:
+            agents[role] = _deep_merge(base, entry) if isinstance(entry, dict) else entry
+    return out
+
+
 class Engine:
     def __init__(self, cfg: dict, project: Project, workflow: dict, task: Task, console: Console):
         # Agentes escolhidos para esta tarefa (ex.: analista e revisor de um lote). Sem params.agents,
         # a configuração é exatamente a de antes.
         task_agents = (task.params or {}).get("agents") if task is not None else None
         if task_agents:
-            cfg = _deep_merge(cfg, {"agents": task_agents})
+            cfg = apply_task_agents(cfg, task_agents)
             try:
                 validate_config(cfg)
             except ConfigError as exc:

@@ -175,6 +175,17 @@ class ConfigTests(unittest.TestCase):
         with self.assertRaises(ConfigError):
             cfgmod.validate_config(cfg)
 
+    def test_task_backend_switch_drops_options_of_other_backend(self):
+        from orchestrator.workflow import apply_task_agents
+        cfg = cfgmod._deep_merge(cfgmod.DEFAULTS, {"agents": {"developer": {
+            "backend": "claude", "fallback": "codex", "model": "sonnet", "reasoning_effort": "medium"}}})
+        eff = apply_task_agents(cfg, {"developer": {"backend": "codex"}})
+        self.assertEqual(eff["agents"]["developer"], {"backend": "codex", "fallback": "claude"})
+        same = apply_task_agents(cfg, {"developer": {"backend": "claude", "reasoning_effort": "high"}})
+        self.assertEqual(same["agents"]["developer"]["model"], "sonnet")
+        self.assertEqual(same["agents"]["developer"]["reasoning_effort"], "high")
+        self.assertEqual(cfg["agents"]["developer"]["model"], "sonnet")  # a configuração não é alterada
+
     def test_shipped_workflows_are_valid(self):
         for name in cfgmod.list_workflows(ROOT):
             cfgmod.load_workflow(name, ROOT)
