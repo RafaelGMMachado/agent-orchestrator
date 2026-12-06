@@ -470,6 +470,43 @@ class EngineTests(unittest.TestCase):
         self.assertNotIn(eng.task.branch, git(self.sb.repo, "branch", "--list"))  # branch integrada apagada
         self.assertEqual((self.sb.repo / "rascunho.txt").read_text(encoding="utf-8"), "trabalho do desenvolvedor\n")
 
+    def test_merge_require_up_to_date_reintegrates_when_base_moved(self):
+        """Tarefas paralelas: se o main andou depois da integração, o merge volta para a etapa de
+        integração em vez de incorporar algo que não foi validado junto com o main atual."""
+        self.sb = Sandbox(f"{PY} -c \"print('ok')\"")
+        pfile = self.sb.root / "projects" / "Demo" / "project.yaml"
+        data = json.loads(pfile.read_text(encoding="utf-8"))
+        data["worktrees_dir"] = str(self.sb.tmp / "tarefas")
+        pfile.write_text(json.dumps(data), encoding="utf-8")
+        wf = {"name": "par", "description": "teste", "steps": [
+            {"id": "branch", "type": "git_branch"},
+            {"id": "build", "type": "agent", "role": "developer", "output": "implementation.md",
+             "prompt": "{{task.request}}"},
+            {"id": "integrate", "type": "command", "output": "integrate.md", "max_visits": 5,
+             "command": "git merge --no-edit {{git.base}}"},
+            {"id": "merge", "type": "merge", "on_revise": "build", "require_up_to_date": "integrate"},
+        ]}
+        (self.sb.root / "workflows" / "par.yaml").write_text(json.dumps(wf), encoding="utf-8")
+        eng = self.sb.engine(workflow="par")
+        Decision = __import__("orchestrator.ui", fromlist=["Decision"]).Decision
+        moved = []
+
+        def ask(message, critical=False, files=None, allow_close=False, labels=None):
+            if "Incorporar" in message and not moved:  # outra tarefa incorpora no main antes desta
+                (self.sb.repo / "OUTRA.md").write_text("outra tarefa\n", encoding="utf-8")
+                git(self.sb.repo, "add", "OUTRA.md")
+                git(self.sb.repo, "commit", "-q", "-m", "outra")
+                moved.append(True)
+            return Decision("approve")
+
+        eng.console = Console(interactive=True, quiet_stream=True)
+        eng.console.ask_approval = ask
+        self.assertEqual(eng.run(), "done")
+        self.assertTrue(eng.task.merged)
+        self.assertEqual(eng.task.visits.get("integrate"), 2)  # integrou de novo depois que o main andou
+        self.assertTrue((self.sb.repo / "OUTRA.md").exists())
+        self.assertTrue((self.sb.repo / "MOCK_CHANGE.md").exists())
+
     def _engine_paused_at_merge(self):
         self.sb = Sandbox(f"{PY} -c \"print('ok')\"")
         eng = self.sb.engine()

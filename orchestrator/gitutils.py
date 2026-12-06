@@ -149,6 +149,11 @@ def branch_delete(repo: Path, branch: str) -> tuple[bool, str]:
     return proc.returncode == 0, (proc.stderr or proc.stdout).strip()
 
 
+def is_ancestor(repo: Path, ancestor: str, descendant: str) -> bool:
+    """True se `ancestor` já está contido em `descendant` (git merge-base --is-ancestor)."""
+    return _git(repo, "merge-base", "--is-ancestor", ancestor, descendant, check=False).returncode == 0
+
+
 def merge(repo: Path, branch: str, message: str) -> tuple[bool, str]:
     proc = _git(repo, "merge", "--no-ff", "-m", message, branch, check=False)
     return proc.returncode == 0, (proc.stdout + proc.stderr).strip()

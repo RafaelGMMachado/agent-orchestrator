@@ -713,12 +713,18 @@ class Engine:
             self._reset_visits(revise_to, step["id"])
             return StepResult("fail", "ajustes pedidos na incorporação", jump=revise_to)
         with concurrency.repo_lock(p.repo):  # um merge por vez no repositório principal
-            return self._merge_locked(t, p, target)
+            return self._merge_locked(t, p, target, step)
 
-    def _merge_locked(self, t, p, target: str) -> StepResult:
+    def _merge_locked(self, t, p, target: str, step: dict | None = None) -> StepResult:
         blocked = self._commit_generated_files_or_report(f"antes de incorporar {t.branch}")
         if blocked:
             return blocked
+        refresh_to = (step or {}).get("require_up_to_date")
+        if refresh_to and refresh_to in self.by_id and not gitutils.is_ancestor(p.repo, target, t.branch):
+            # Tarefas paralelas: outra tarefa foi incorporada depois que esta integrou a base. O que foi
+            # validado não é o que o merge produziria; volta para integrar de novo e revalidar.
+            return StepResult("fail", f"{target} mudou desde a última integração desta branch; "
+                                      f"voltando para '{refresh_to}'", jump=refresh_to)
         if t.worktree:
             # A tarefa trabalhou numa cópia própria: o repositório principal continua na branch base
             # (ex.: com a Unity aberta) e recebe o merge ali mesmo, sem trocar de branch.
