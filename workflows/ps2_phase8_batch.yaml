@@ -18,7 +18,7 @@ steps:
     on_fail: build
     max_visits: 3
     timeout: 900
-    command: "python \"{{project.vars.orq_tools}}/candidate_kit.py\" --repo . --out local-data/kit --start {{task.params.chunk.start}} --end {{task.params.chunk.end}} --max-size {{task.params.chunk.max_size}}"
+    command: "python \"{{project.vars.orq_tools}}/candidate_kit.py\" --repo . --out local-data/kit --start {{task.params.chunk.start}} --end {{task.params.chunk.end}} --max-size {{task.params.chunk.max_size}} --list \"{{task.dir}}/candidates.tsv\" --copy-reference \"{{project.vars.reference_elf}}\""
 
   - id: build
     title: Casar as funções do lote
@@ -41,8 +41,8 @@ steps:
       (as regras práticas do compilador — use-as antes de tentar às cegas), `docs/PERMUTER.md`,
       `docs/FUNCTION_CENSUS.md`, `tools/relocatable_c.py`, `tools/diff_function.py`, `tools/propagate.py`,
       `src/c/` (exemplos casados), `docs/matching/` (se existir) e `git log --oneline -8` antes de mudar algo.
-      Os dados do jogo (`local-data/`) só existem no repositório principal: use `$env:ORQ_MAIN_REPO` para
-      achar o ELF de referência (`local-data/target/SLUS_213.04`).
+      O ELF de referência está copiado nesta cópia de trabalho em `local-data/target/SLUS_213.04`
+      (fora do git); o original fica no repositório principal (`$env:ORQ_MAIN_REPO`).
 
       ## O que fazer
       0. A lista oficial de candidatos está em `local-data/kit/INDEX.md`, DENTRO DESTA cópia de trabalho
@@ -73,7 +73,7 @@ steps:
 
       ## Como você é verificado (rode antes de terminar; o verificador roda os mesmos comandos)
       Use `<x>` fora do git (ex.: `local-data/build/phase8`).
-      - `python "{{project.vars.orq_tools}}/check_batch.py" --repo . --base {{git.base_commit}} --batch {{task.id}} --start {{task.params.chunk.start}} --end {{task.params.chunk.end}} --max-size {{task.params.chunk.max_size}} --min-fraction {{task.params.chunk.min_fraction}}`
+      - `python "{{project.vars.orq_tools}}/check_batch.py" --repo . --base {{git.base_commit}} --batch {{task.id}} --start {{task.params.chunk.start}} --end {{task.params.chunk.end}} --max-size {{task.params.chunk.max_size}} --min-fraction {{task.params.chunk.min_fraction}} --list "{{task.dir}}/candidates.tsv"`
         (leia o cabeçalho: todo candidato em C ou pulado com motivo; pelo menos
         {{task.params.chunk.min_fraction}} dos candidatos em C; `asm()` só com `.extern`/`.set`).
       - `tools/build_ee_entry.ps1` (build antigo) continua aprovando.
@@ -120,8 +120,8 @@ steps:
     output: permute.md
     on_fail: build
     max_visits: 6
-    timeout: 3600
-    command: "python \"{{project.vars.orq_tools}}/auto_permute.py\" --batch {{task.id}} --reference \"{{project.vars.reference_elf}}\" --minutes 5 --budget 40 --jobs 3"
+    timeout: 7200
+    command: "python \"{{project.vars.orq_tools}}/auto_permute.py\" --batch {{task.id}} --reference \"{{project.vars.reference_elf}}\" --minutes {{task.params.permute_minutes | 5}} --budget {{task.params.permute_budget | 40}} --jobs 3"
 
   - id: verify
     title: SHA-256 com e sem C + censo + propagação + cobertura do lote + deslocamentos (determinístico)
@@ -144,7 +144,7 @@ steps:
         kind: compare
         writes: none
         timeout: 300
-        command: "python \"{{project.vars.orq_tools}}/check_batch.py\" --repo . --base {{git.base_commit}} --batch {{task.id}} --start {{task.params.chunk.start}} --end {{task.params.chunk.end}} --max-size {{task.params.chunk.max_size}} --min-fraction {{task.params.chunk.min_fraction}}"
+        command: "python \"{{project.vars.orq_tools}}/check_batch.py\" --repo . --base {{git.base_commit}} --batch {{task.id}} --start {{task.params.chunk.start}} --end {{task.params.chunk.end}} --max-size {{task.params.chunk.max_size}} --min-fraction {{task.params.chunk.min_fraction}} --list \"{{task.dir}}/candidates.tsv\""
       - name: codegen_permuter
         kind: compare
         writes: none
