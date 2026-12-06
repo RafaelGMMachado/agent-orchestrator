@@ -31,7 +31,10 @@ steps:
 
       ## Como você é verificado (rode antes de terminar; o verificador roda os mesmos comandos)
       Use `<x>` fora do git (ex.: `local-data/build/fronteiras`).
-      - `python "{{project.vars.orq_tools}}/check_fragments.py" --repo . --base {{git.base_commit}}`
+      - `python "{{project.vars.orq_tools}}/check_fragments.py" --repo . --base {{git.base_commit}} --list "{{task.dir}}/fragment_list.tsv"`
+        (a lista dos fragmentos que ainda não estão no skipped.tsv está em `{{task.dir}}/fragment_list.tsv`;
+        fragmento que se revelar alvo de desvio/ponteiro ou stub legítimo fica como está, com uma linha em
+        `docs/matching/kept_fragments.tsv`: nome<TAB>prova concreta)
       - `tools/build_ee_entry.ps1` (build antigo) continua aprovando.
       - `tools/build_relocatable.ps1 -OutDir <x>/base` (COM as funções em C) e
         `tools/build_relocatable.ps1 -OutDir <x>/asm -AsmOnly`: os dois com SHA-256
@@ -114,7 +117,7 @@ steps:
         kind: compare
         writes: none
         timeout: 300
-        command: "python \"{{project.vars.orq_tools}}/check_fragments.py\" --repo . --base {{git.base_commit}}"
+        command: "python \"{{project.vars.orq_tools}}/check_fragments.py\" --repo . --base {{git.base_commit}} --list \"{{task.dir}}/fragment_list.tsv\""
       - name: codegen_permuter
         kind: compare
         writes: none
