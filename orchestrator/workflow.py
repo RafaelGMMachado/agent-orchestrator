@@ -167,6 +167,14 @@ class Engine:
                 self.console.warn("Tarefa cancelada a pedido do usuário (branch/worktree preservadas).")
                 return t.status
             step = self.by_id[step_id]
+            skip = self._skip_reason(step)
+            if skip:
+                t.log(step_id, "skipped", skip)
+                self.console.info(f"etapa '{step_id}' ignorada: {skip}")
+                step_id = step.get("next") or self._next_in_sequence(step_id)
+                t.current_step = step_id
+                t.save()
+                continue
             visits = int(t.visits.get(step_id, 0))
             limit = int(step.get("max_visits", max_default))
             if visits >= limit:
@@ -255,6 +263,23 @@ class Engine:
         self.console.warn(f"Tarefa pausada: {reason}")
         self.console.info(f"Para retomar: python main.py resume {t.id}")
         return t.status
+
+    def _skip_reason(self, step: dict) -> str:
+        """`skip_unless_file: <caminho>` (relativo à cópia de trabalho; aceita {{...}}): a etapa é pulada
+        se o arquivo não existe ou está vazio. Ex.: uma etapa de agente que só tem trabalho quando uma
+        etapa anterior deixou uma lista."""
+        spec = step.get("skip_unless_file")
+        if not spec or self.dry_run:
+            return ""
+        path = Path(render(str(spec), self.context(step)).strip())
+        if not path.is_absolute():
+            path = Path(self.workdir) / path
+        try:
+            if path.is_file() and path.read_text(encoding="utf-8", errors="replace").strip():
+                return ""
+        except OSError:
+            pass
+        return f"sem trabalho ({path.name} ausente ou vazio)"
 
     def _next_in_sequence(self, step_id: str) -> str | None:
         idx = next(i for i, s in enumerate(self.steps) if s["id"] == step_id)

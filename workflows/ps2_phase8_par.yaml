@@ -159,7 +159,47 @@ steps:
     on_fail: build
     max_visits: 6
     timeout: 7200
-    command: "python \"{{project.vars.orq_tools}}/auto_permute.py\" --batch {{task.id}} --reference \"{{project.vars.reference_elf}}\" --probe-minutes 1.5 --minutes {{task.params.permute_minutes | 12}} --promising 50 --budget {{task.params.permute_budget | 40}} --jobs 3"
+    command: "python \"{{project.vars.orq_tools}}/auto_permute.py\" --batch {{task.id}} --reference \"{{project.vars.reference_elf}}\" --probe-minutes 1.5 --minutes {{task.params.permute_minutes | 8}} --promising 50 --budget {{task.params.permute_budget | 25}} --jobs 3 --polish-max 100 --polish-limit 8"
+
+  # Só roda se o permuter deixou funções perto (pontuação <= 100) que ele não casou. Na volta do verify,
+  # o cache do auto_permute não repete funções já tentadas e a lista sai vazia: etapa pulada.
+  - id: polish
+    title: Volta curta do agente nos quase-acertos, partindo do melhor resultado do permuter
+    type: agent
+    role: developer
+    output: polish.md
+    max_visits: 3
+    timeout: 3600
+    skip_unless_file: local-data/build/permuter-auto/polish.tsv
+    prompt: |
+      Lote `{{task.id}}`, cópia de trabalho da branch `{{git.branch}}`. Volta curta e com tempo limitado.
+
+      O permuter automático rodou nos quase-acertos deste lote e NÃO casou as funções listadas em
+      `local-data/build/permuter-auto/polish.tsv` (fora do git; colunas TAB: função, pontuação do permuter
+      — quanto menor, mais perto —, caminho do melhor C que ele achou). Pontuação baixa costuma ser 1 ou
+      2 trocas de registrador ou de ordem que um ajuste à mão resolve.
+
+      Para cada função da lista, na ordem (mais perto primeiro), no máximo ~5 minutos cada:
+      1. Parta do C do permuter (3ª coluna) e compare com `decomp/tools/diff_function.py`; o asm alvo e
+         exemplos casados parecidos estão em `local-data/kit/<função>.md`; as regras práticas do
+         compilador, em `docs/CODEGEN_MAP.md`. O C do permuter pode ter nomes e temporários estranhos:
+         limpe se for fácil, sem perder o casamento.
+      2. Se casar: grave `decomp/src/<função>.c` (com as linhas `asm(".extern/.set")` de
+         `docs/matching/near/<função>.c` no topo, se houver), acrescente a linha em
+         `decomp/src/functions.tsv` (faixa do censo), remova SÓ a linha dela de `docs/matching/skipped.tsv`
+         e rode `decomp/tools/propagate.py <função> --all`.
+      3. Se não casar no tempo: deixe como está (continua pulada, categoria `near`). Se a sua tentativa
+         ficou melhor que a anterior, pode atualizar `docs/matching/near/<função>.c`.
+      Ao final, se casou alguma: `decomp/tools/census.py` e atualize os números da sua linha em
+      `docs/PHASE_PLAN.md` ("Phase 8 progress"; anote "N by polish" na coluna de casados).
+
+      Regras: só as funções da lista; só ACRESCENTE linhas nas listas compartilhadas (exceto remover a
+      linha da função casada no skipped.tsv); C puro (`asm()` só `.extern`/`.set`); não mexa em
+      `decomp/tools/`, `tools/`, `decomp/asm/`, `decomp/config/`; não instale nada; não rode o permuter;
+      commits pequenos, mensagens neutras, sem menção a IA; sem merge, troca de branch ou push.
+      Depois desta etapa, o orquestrador integra o main e roda os gates (SHA-256, check_batch etc.).
+
+      Responda em português: para cada função da lista, casou ou não (e o que faltou), tempo gasto.
 
   - id: integrate
     title: Trazer o main atual para a branch (listas compartilhadas e censo)

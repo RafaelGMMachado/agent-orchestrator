@@ -518,6 +518,33 @@ class EngineTests(unittest.TestCase):
         self.assertTrue((self.sb.repo / "OUTRA.md").exists())
         self.assertTrue((self.sb.repo / "MOCK_CHANGE.md").exists())
 
+    def test_skip_unless_file_skips_step_without_work(self):
+        """Etapa com skip_unless_file só roda se o arquivo existe e não está vazio."""
+        self.sb = Sandbox(f"{PY} -c \"print('ok')\"")
+        steps = [
+            {"id": "branch", "type": "git_branch"},
+            {"id": "lista", "type": "command", "output": "lista.md", "command": "{{task.params.cmd}}"},
+            {"id": "polir", "type": "agent", "role": "developer", "output": "polir.md",
+             "prompt": "{{task.request}}", "skip_unless_file": "local-data/lista.tsv"},
+            {"id": "report", "type": "report", "output": "report.md"},
+        ]
+        wf = {"name": "pular", "description": "teste", "steps": steps}
+        (self.sb.root / "workflows" / "pular.yaml").write_text(json.dumps(wf), encoding="utf-8")
+        cases = {
+            "vazio": f"{PY} -c \"import os; os.makedirs('local-data', exist_ok=True); open('local-data/lista.tsv','w').close()\"",
+            "cheio": f"{PY} -c \"import os; os.makedirs('local-data', exist_ok=True); open('local-data/lista.tsv','w').write('F\\t10\\n')\"",
+        }
+        for kind, cmd in cases.items():
+            project = cfgmod.load_project("Demo", self.sb.root)
+            task = Task.create(project.tasks_dir, "Demo", "pular", f"Teste {kind}")
+            task.params = {"cmd": cmd}
+            task.save()
+            eng = self.sb.engine(workflow="pular", task=task)
+            self.assertEqual(eng.run(), "done", kind)
+            self.assertEqual("polir" in eng.task.artifacts, kind == "cheio", kind)
+            git(self.sb.repo, "checkout", "-q", "main")
+            git(self.sb.repo, "clean", "-fdq")
+
     def _engine_paused_at_merge(self):
         self.sb = Sandbox(f"{PY} -c \"print('ok')\"")
         eng = self.sb.engine()

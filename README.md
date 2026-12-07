@@ -194,7 +194,8 @@ Copie um YAML de [workflows/](workflows/). Tipos de etapa: `agent`, `approval`,
 `analysis_report`). `access: read_only` no topo do workflow proíbe etapas de escrita e confere o
 repositório antes/depois de cada agente. O fluxo segue a ordem da lista; `next`, `on_fail` e
 `on_reject` desviam; `only_on_failure: true` marca etapas que só rodam por
-desvio. Nos prompts, use `{{task.request}}`, `{{artifacts.plan}}`,
+desvio; `skip_unless_file: <caminho>` (relativo à cópia de trabalho) pula a etapa quando o arquivo
+não existe ou está vazio. Nos prompts, use `{{task.request}}`, `{{artifacts.plan}}`,
 `{{last_failure}}`, `{{feedback}}`, `{{git.diff}}`, `{{project.test_command}}`,
 com valor padrão opcional: `{{feedback | (nenhum)}}`.
 
