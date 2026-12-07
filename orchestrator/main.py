@@ -518,7 +518,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--fim", "--end", dest="end", required=True, help="fim (hex, EXCLUSIVO)")
     q.add_argument("--tamanho", "--size", dest="size", required=True, help="tamanho-alvo (ex.: 0x10000)")
     q.add_argument("--elf", help="ELF de referência (padrão: vars.reference_elf do projeto)")
-    q.add_argument("--pasta", "--dir", dest="dir", default="src/asm/ee/data", help="pasta dos arquivos gerados")
+    q.add_argument("--pasta", "--dir", dest="dir", default="decomp/asm/ee/data", help="pasta dos arquivos gerados")
     q.add_argument("--check", action="store_true", help="só mostra a divisão; não cria tarefas")
     q.add_argument("--dry-run", action="store_true", help="tarefas com agentes simulados")
     q = fsub.add_parser("adicionar", aliases=["add"], parents=[fargs, common], help="cria a tarefa de uma função")

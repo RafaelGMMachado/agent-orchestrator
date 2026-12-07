@@ -592,7 +592,7 @@ def create_function_tasks(project: Project, records: list[FunctionRecord], *, wo
 
 
 # ================================================================ trechos de assembly
-CHUNK_DIR = "src/asm/ee/pre_entry"
+CHUNK_DIR = "decomp/asm/ee/pre_entry"
 
 
 def plan_chunks(records: list[FunctionRecord], start: int, end: int, count: int = 0,
@@ -638,7 +638,7 @@ def plan_chunks(records: list[FunctionRecord], start: int, end: int, count: int 
     return out
 
 
-DATA_DIR = "src/asm/ee/data"
+DATA_DIR = "decomp/asm/ee/data"
 SHF_ALLOC = 0x2
 SHT_PROGBITS = 0x1
 

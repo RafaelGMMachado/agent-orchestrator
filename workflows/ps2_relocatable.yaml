@@ -1,4 +1,4 @@
-# Build relocável do executável principal: fontes simbólicos (splat/spimdisasm) que remontam o ELF
+# Build relocável do executável principal: fontes simbólicos (decomp/config/spimdisasm) que remontam o ELF
 # byte a byte E continuam corretos quando o código/dados mudam de lugar. Serial (trava "integracao").
 # Quem decide não é o agente: SHA-256 do ELF + gate de deslocamento independente (check_shift.py, estrito)
 # em quatro pontos de inserção (logo após a 1a função, meio do .text, meio do .data, antes do .vutext).
@@ -24,20 +24,20 @@ steps:
 
       Você está numa cópia de trabalho própria (git worktree) da branch `{{git.branch}}`, que já tem
       trabalho seu commitado. Leia `README.md`, `docs/PHASE_PLAN.md` (seção "Relocatable build"),
-      `splat/slus_213.04.yaml`, `tools/build_ee_entry.ps1` e `git log --oneline -5` antes de mudar algo.
+      `decomp/config/slus_213.04.yaml`, `decomp/tools/build_ee_entry.ps1` e `git log --oneline -5` antes de mudar algo.
       Os dados do jogo (`local-data/`) só existem no repositório principal: use `$env:ORQ_MAIN_REPO`
       para achar o ELF de referência (`local-data/target/SLUS_213.04`), o disassembly e as faixas.
 
       ## Situação (verificada)
-      - O build antigo (`tools/build_ee_entry.ps1`) gera o ELF idêntico (SHA-256
+      - O build antigo (`decomp/tools/build_ee_entry.ps1`) gera o ELF idêntico (SHA-256
         9f21fe99c96ddad20316b125541baca8b9094a2234b0adf22bc0d8c4b0ba6337) a partir de fontes NÃO
         relocáveis (`.equ` absolutos, `lui/addiu` numéricos, `.word 0x00......`). Ele tem que continuar
         funcionando.
-      - Nesta branch: `splat/slus_213.04.yaml`, `splat/symbol_addrs.txt` (funções do Ghidra, `_gp`,
-        `_start`), `.vutext` (microcódigo VU) como `hasm` em `splat/asm/cod/29FFE0.s` (.words opacos),
-        `tools/generate_vutext_hasm.py`, `tools/requirements-splat.txt`.
+      - Nesta branch: `decomp/config/slus_213.04.yaml`, `decomp/config/symbol_addrs.txt` (funções do Ghidra, `_gp`,
+        `_start`), `.vutext` (microcódigo VU) como `hasm` em `decomp/asm/cod/29FFE0.s` (.words opacos),
+        `decomp/tools/generate_vutext_hasm.py`, `decomp/tools/requirements-splat.txt`.
       - Bloqueio anterior: o `hasm.scan` do splat tenta analisar o `.vutext` como código EE. Solução
-        aprovada: um wrapper versionado (ex.: `tools/run_splat.py`) que importa o splat do ambiente
+        aprovada: um wrapper versionado (ex.: `decomp/tools/run_splat.py`) que importa o splat do ambiente
         `E:\Tools\JusticeLeagueHeroes\splat-venv` e faz o `scan` do segmento `.vutext` não analisar
         nada (o conteúdo continua vindo do `.s` opaco). Documente no wrapper por que ele existe.
       - Toolchain do jogo (Fase 4): SN ee-gcc 2.95.x `-O2 -G8`, `ps2eeas` 1.8.19 + regra de laço curto.
@@ -47,11 +47,11 @@ steps:
       1. Fontes simbólicos gerados pelo splat (diretório próprio, versionado) cobrindo o segmento
          carregado inteiro: `jal FUN_x`, `%hi(sym)`/`%lo(sym)`, `%gp_rel(sym)($gp)` com `_gp` do linker,
          `.word sym` nos dados, rótulos nos alvos de `switch`. O contêiner fixo (cabeçalhos, overlays
-         DVP, `.reginfo`, `.shstrtab`, tabela de seções) continua vindo de `src/asm/ee/elf_container.s`
+         DVP, `.reginfo`, `.shstrtab`, tabela de seções) continua vindo de `decomp/asm/ee/elf_container.s`
          ou equivalente, mas os campos que dependem do tamanho/endereços (filesz, memsz, entry,
          offsets/endereços/tamanhos das seções) têm que vir do link, não de números fixos.
-      2. `tools/build_relocatable.ps1 -OutDir <pasta> [-Shift text|textstart|data|vutext]` (use
-         `tools/ps2dev-env.ps1` para o GAS/ld do PS2DEV). Contrato, que os verificadores usam:
+      2. `decomp/tools/build_relocatable.ps1 -OutDir <pasta> [-Shift text|textstart|data|vutext]` (use
+         `decomp/tools/ps2dev-env.ps1` para o GAS/ld do PS2DEV). Contrato, que os verificadores usam:
          - sem `-Shift`: gera `<pasta>/SLUS_213.04`, que tem que ter o SHA-256 fixado;
          - com `-Shift`: insere 16 bytes (`nop`s no `.text`, zeros nos dados) e gera
            `<pasta>/SLUS_213.04` + `<pasta>/shift.json` = `{"at": "0x...", "bytes": 16}`, onde `at` é o
@@ -62,7 +62,7 @@ steps:
          - Não use arquivos fora do repositório além do ELF de referência via `$env:ORQ_MAIN_REPO` e das
            ferramentas já instaladas; não precisa rodar o splat a cada build se os fontes gerados estão
            versionados.
-      3. `splat/literal_allowlist.txt` (versionado; pode ter só comentários): endereços ORIGINAIS de
+      3. `decomp/config/literal_allowlist.txt` (versionado; pode ter só comentários): endereços ORIGINAIS de
          palavras de dados ou de `lui` que parecem endereço mas são números, um por linha, com a
          justificativa (`0x003b572c  contador de frames, não ponteiro`). Cada linha será revisada; não
          use a lista para esconder ponteiro que você não conseguiu simbolizar.
@@ -70,10 +70,10 @@ steps:
          build deslocado jogável: o boot no PCSX2 é verificado pelo desenvolvedor depois dos gates.
 
       ## Como você é verificado (rode antes de terminar; o verificador roda os mesmos comandos)
-      - `tools/build_ee_entry.ps1` (build antigo) continua aprovando.
-      - `tools/build_relocatable.ps1 -OutDir <x>/base` → `python "{{project.vars.orq_tools}}/check_sha.py" <x>/base/SLUS_213.04`
-      - Para cada S em textstart, text, data, vutext: `tools/build_relocatable.ps1 -OutDir <x>/S -Shift S` →
-        `python "{{project.vars.orq_tools}}/check_shift.py" --base <x>/base/SLUS_213.04 --shifted <x>/S/SLUS_213.04 --shift-json <x>/S/shift.json --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s`
+      - `decomp/tools/build_ee_entry.ps1` (build antigo) continua aprovando.
+      - `decomp/tools/build_relocatable.ps1 -OutDir <x>/base` → `python "{{project.vars.orq_tools}}/check_sha.py" <x>/base/SLUS_213.04`
+      - Para cada S em textstart, text, data, vutext: `decomp/tools/build_relocatable.ps1 -OutDir <x>/S -Shift S` →
+        `python "{{project.vars.orq_tools}}/check_shift.py" --base <x>/base/SLUS_213.04 --shifted <x>/S/SLUS_213.04 --shift-json <x>/S/shift.json --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s`
         Esse verificador exige: cabeçalho coerente (filesz/memsz +16, entry), toda palavra diferente
         explicada pelo deslocamento (ponteiro, `jal`, imediato), `.vutext` idêntico (só muda de lugar),
         nenhum `jal`, par `lui`+`addiu`/load/store ou `.word` com endereço literal que não acompanhou.
@@ -82,7 +82,7 @@ steps:
       ## Regras
       - `local-data/` fora do git; nunca versione bytes do ELF de referência além do que os `.s` já
         contêm; nunca `.incbin` do ELF de referência. Não modifique nem execute a ISO.
-      - Nenhuma dependência nova além das já instaladas no splat-venv (ver `tools/requirements-splat.txt`).
+      - Nenhuma dependência nova além das já instaladas no splat-venv (ver `decomp/tools/requirements-splat.txt`).
       - Commits pequenos na branch atual, mensagens neutras, sem menção a IA, sem `Co-Authored-By`.
         Não faça merge, não troque de branch, não faça push.
       - Se travar em algo que exija ferramenta própria grande ou mudar a abordagem, pare e explique.
@@ -108,12 +108,12 @@ steps:
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_ee_entry.ps1"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_ee_entry.ps1"
       - name: build_base
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/base\""
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/base\""
       - name: sha_base
         kind: compare
         writes: none
@@ -123,42 +123,42 @@ steps:
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/text\" -Shift text -ShiftBytes 2048"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/text\" -Shift text -ShiftBytes 2048"
       - name: shift_text
         kind: compare
         writes: task
         timeout: 600
-        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/text/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/text/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s --out \"{{task.dir}}/shift_text.json\""
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/text/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/text/shift.json\" --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s --out \"{{task.dir}}/shift_text.json\""
       - name: build_shift_textstart
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/textstart\" -Shift textstart -ShiftBytes 2048"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/textstart\" -Shift textstart -ShiftBytes 2048"
       - name: shift_textstart
         kind: compare
         writes: task
         timeout: 600
-        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/textstart/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/textstart/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s --out \"{{task.dir}}/shift_textstart.json\""
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/textstart/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/textstart/shift.json\" --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s --out \"{{task.dir}}/shift_textstart.json\""
       - name: build_shift_data
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data\" -Shift data -ShiftBytes 2048"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data\" -Shift data -ShiftBytes 2048"
       - name: shift_data
         kind: compare
         writes: task
         timeout: 600
-        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/data/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/data/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s --out \"{{task.dir}}/shift_data.json\""
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/data/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/data/shift.json\" --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s --out \"{{task.dir}}/shift_data.json\""
       - name: build_shift_vutext
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/vutext\" -Shift vutext -ShiftBytes 2048"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/vutext\" -Shift vutext -ShiftBytes 2048"
       - name: shift_vutext
         kind: compare
         writes: task
         timeout: 600
-        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/vutext/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/vutext/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s --out \"{{task.dir}}/shift_vutext.json\""
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/vutext/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/vutext/shift.json\" --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s --out \"{{task.dir}}/shift_vutext.json\""
 
   - id: report
     type: report

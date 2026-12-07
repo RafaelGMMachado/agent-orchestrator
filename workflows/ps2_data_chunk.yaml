@@ -1,7 +1,7 @@
 # Fase de dados: UM trecho [início, fim) das seções de dados carregadas do ELF (.vutext, .data, .rodata,
 # .gcc_except_table, .sdata) vira um arquivo .s que monta, linka e bate byte a byte no endereço original.
 # Mesmo padrão do ps2_asm_chunk: sem planejador e sem revisor, worktree própria, SÓ o próprio arquivo
-# (src/asm/ee/data/...), merge com aprovação. A inclusão no build principal é uma tarefa separada.
+# (decomp/asm/ee/data/...), merge com aprovação. A inclusão no build principal é uma tarefa separada.
 # Criação das tarefas: python main.py funcoes dados -p PROJETO --inicio 0x... --fim 0x... --tamanho 0x10000
 name: ps2_data_chunk
 description: Gera e valida byte a byte um trecho das seções de dados em worktree própria (paralelizável).
@@ -47,7 +47,7 @@ steps:
       4. Repita até o verificador imprimir "Byte match aprovado".
 
       ## Regras
-      - NÃO altere `src/asm/ee/entry.ld`, `tools/build_ee_entry.ps1`, outros `.s`, docs ou ferramentas:
+      - NÃO altere `decomp/asm/ee/entry.ld`, `decomp/tools/build_ee_entry.ps1`, outros `.s`, docs ou ferramentas:
         a integração no build principal é uma tarefa separada.
       - Não faça commit, branch, merge nem push: o orquestrador cuida do git.
       - Não declare o jogo jogável nem o executável completo.

@@ -21,7 +21,7 @@ steps:
       {{task.request}}
 
       Você está numa cópia de trabalho própria (git worktree) da branch `{{git.branch}}`. Leia
-      `README.md`, `tools/build_relocatable.ps1`, `tools/relocatable_c.py`, `tools/probe_compile.py`,
+      `README.md`, `decomp/tools/build_relocatable.ps1`, `decomp/tools/relocatable_c.py`, `decomp/tools/probe_compile.py`,
       `tests/test_relocatable_c_sections.py` e `git log --oneline -8` antes de mudar algo. Os dados do
       jogo (`local-data/`) só existem no repositório principal: use `$env:ORQ_MAIN_REPO` para achar o
       ELF de referência (`local-data/target/SLUS_213.04`).
@@ -31,19 +31,19 @@ steps:
       depois os builds (minutos).
       - `python -m unittest discover -s tests` (com `PYTHONUTF8=1` no console cp1252), incluindo os
         testes novos do cache.
-      - `tools/build_ee_entry.ps1` (build antigo) continua aprovando.
-      - `tools/build_relocatable.ps1 -OutDir <x>/base` (COM as funções em C) e
-        `tools/build_relocatable.ps1 -OutDir <x>/asm -AsmOnly`: os dois com SHA-256
+      - `decomp/tools/build_ee_entry.ps1` (build antigo) continua aprovando.
+      - `decomp/tools/build_relocatable.ps1 -OutDir <x>/base` (COM as funções em C) e
+        `decomp/tools/build_relocatable.ps1 -OutDir <x>/asm -AsmOnly`: os dois com SHA-256
         9f21fe99c96ddad20316b125541baca8b9094a2234b0adf22bc0d8c4b0ba6337
         (`python "{{project.vars.orq_tools}}/check_sha.py" <x>/base/SLUS_213.04`).
-      - `python "{{project.vars.orq_tools}}/check_census.py" --census docs/census/functions.json --reference <ELF de referência> --c-list src/c/functions.tsv --asm splat/asm/cod/000000.s`
-      - `python "{{project.vars.orq_tools}}/check_propagation.py" --asm splat/asm/cod/000000.s --c-list src/c/functions.tsv --propagation src/c/propagation.tsv`
+      - `python "{{project.vars.orq_tools}}/check_census.py" --census docs/census/functions.json --reference <ELF de referência> --c-list decomp/src/functions.tsv --asm decomp/asm/cod/000000.s`
+      - `python "{{project.vars.orq_tools}}/check_propagation.py" --asm decomp/asm/cod/000000.s --c-list decomp/src/functions.tsv --propagation decomp/src/propagation.tsv`
       - Com as funções em C no build, `-Shift textstart -ShiftBytes 2048` e `-Shift data -ShiftBytes 2048`
-        passam em `python "{{project.vars.orq_tools}}/check_shift.py" --base <x>/base/SLUS_213.04 --shifted <x>/S/SLUS_213.04 --shift-json <x>/S/shift.json --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s`.
+        passam em `python "{{project.vars.orq_tools}}/check_shift.py" --base <x>/base/SLUS_213.04 --shifted <x>/S/SLUS_213.04 --shift-json <x>/S/shift.json --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s`.
 
       ## Regras
-      - Só ferramentas de build e testes mudam. Não crie, remova nem altere função em C (`src/c/`,
-        `functions.tsv`, `propagation.tsv`), nem `splat/`, censo, `docs/matching/`, `toolchain/`.
+      - Só ferramentas de build e testes mudam. Não crie, remova nem altere função em C (`decomp/src/`,
+        `functions.tsv`, `propagation.tsv`), nem `decomp/asm/`, `decomp/config/`, censo, `docs/matching/`, `decomp/toolchain/`.
       - O resultado do build tem que ser byte a byte o mesmo com e sem cache, com qualquer número de
         processos paralelos.
       - `local-data/` fora do git. Não modifique nem execute a ISO. Não instale pacotes (só biblioteca
@@ -75,12 +75,12 @@ steps:
         kind: compare
         writes: none
         timeout: 300
-        command: "python \"{{project.vars.orq_tools}}/check_census.py\" --census docs/census/functions.json --reference \"{{project.vars.reference_elf}}\" --c-list src/c/functions.tsv --asm splat/asm/cod/000000.s"
+        command: "python \"{{project.vars.orq_tools}}/check_census.py\" --census docs/census/functions.json --reference \"{{project.vars.reference_elf}}\" --c-list decomp/src/functions.tsv --asm decomp/asm/cod/000000.s"
       - name: propagacao
         kind: compare
         writes: none
         timeout: 300
-        command: "python \"{{project.vars.orq_tools}}/check_propagation.py\" --asm splat/asm/cod/000000.s --c-list src/c/functions.tsv --propagation src/c/propagation.tsv"
+        command: "python \"{{project.vars.orq_tools}}/check_propagation.py\" --asm decomp/asm/cod/000000.s --c-list decomp/src/functions.tsv --propagation decomp/src/propagation.tsv"
       - name: testes
         kind: compare
         writes: none
@@ -90,17 +90,17 @@ steps:
         kind: compare
         writes: none
         timeout: 1800
-        command: "python \"{{project.vars.orq_tools}}/check_codegen.py\" --repo . --reference \"{{project.vars.reference_elf}}\" --map toolchain/codegen/map.tsv --permuter toolchain/permuter/validation.tsv --min-map 10 --min-permuter 2"
+        command: "python \"{{project.vars.orq_tools}}/check_codegen.py\" --repo . --reference \"{{project.vars.reference_elf}}\" --map decomp/toolchain/codegen/map.tsv --permuter decomp/toolchain/permuter/validation.tsv --min-map 10 --min-permuter 2"
       - name: build_antigo
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_ee_entry.ps1"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_ee_entry.ps1"
       - name: build_base
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/base\""
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/base\""
       - name: sha_base
         kind: compare
         writes: none
@@ -110,7 +110,7 @@ steps:
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/asm\" -AsmOnly"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/asm\" -AsmOnly"
       - name: sha_asm_only
         kind: compare
         writes: none
@@ -120,22 +120,22 @@ steps:
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/textstart\" -Shift textstart -ShiftBytes 2048"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/textstart\" -Shift textstart -ShiftBytes 2048"
       - name: shift_textstart
         kind: compare
         writes: task
         timeout: 600
-        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/textstart/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/textstart/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s"
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/textstart/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/textstart/shift.json\" --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s"
       - name: build_shift_data
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data\" -Shift data -ShiftBytes 2048"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data\" -Shift data -ShiftBytes 2048"
       - name: shift_data
         kind: compare
         writes: task
         timeout: 600
-        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/data/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/data/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s"
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/data/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/data/shift.json\" --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s"
 
   - id: report
     type: report

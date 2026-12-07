@@ -654,7 +654,7 @@ class ChunkTests(ExtensionTestCase):
         self.assertGreater(len(tasks), 1)
         files = [t.params["chunk"]["path"] for t in tasks]
         self.assertEqual(len(set(files)), len(files))  # cada trecho tem o próprio arquivo
-        self.assertTrue(all(f.startswith("src/asm/ee/pre_entry/text_") for f in files))
+        self.assertTrue(all(f.startswith("decomp/asm/ee/pre_entry/text_") for f in files))
         wf = cfgmod.load_workflow("ps2_asm_chunk", sb.root)
         slots = [batchmod.slot_for(t, sb.project, wf) for t in tasks]
         self.assertTrue(all(not (x.locks & y.locks) for i, x in enumerate(slots) for y in slots[i + 1:]))
@@ -896,7 +896,7 @@ class DataChunkTests(ExtensionTestCase):
         self.assertEqual(b["workflow"], "ps2_data_chunk")
         tasks = batchmod.batch_tasks(sb.root, b)
         paths = [t.params["chunk"]["path"] for t in tasks]
-        self.assertTrue(all(p.startswith("src/asm/ee/data/data_") for p in paths))
+        self.assertTrue(all(p.startswith("decomp/asm/ee/data/data_") for p in paths))
         self.assertEqual(len(set(paths)), len(paths))
         self.assertTrue(all(t.params["chunk"]["sections"] for t in tasks))
         results = batchmod.run_batch(sb.root, tasks, run_task, parallel=2, log=lambda *_: None)

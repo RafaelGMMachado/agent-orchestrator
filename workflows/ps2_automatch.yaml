@@ -37,27 +37,27 @@ steps:
         kind: compare
         writes: none
         timeout: 300
-        command: "python \"{{project.vars.orq_tools}}/check_census.py\" --census docs/census/functions.json --reference \"{{project.vars.reference_elf}}\" --c-list src/c/functions.tsv --asm splat/asm/cod/000000.s"
+        command: "python \"{{project.vars.orq_tools}}/check_census.py\" --census docs/census/functions.json --reference \"{{project.vars.reference_elf}}\" --c-list decomp/src/functions.tsv --asm decomp/asm/cod/000000.s"
       - name: propagacao
         kind: compare
         writes: none
         timeout: 300
-        command: "python \"{{project.vars.orq_tools}}/check_propagation.py\" --asm splat/asm/cod/000000.s --c-list src/c/functions.tsv --propagation src/c/propagation.tsv"
+        command: "python \"{{project.vars.orq_tools}}/check_propagation.py\" --asm decomp/asm/cod/000000.s --c-list decomp/src/functions.tsv --propagation decomp/src/propagation.tsv"
       - name: codegen_permuter
         kind: compare
         writes: none
         timeout: 1800
-        command: "python \"{{project.vars.orq_tools}}/check_codegen.py\" --repo . --reference \"{{project.vars.reference_elf}}\" --map toolchain/codegen/map.tsv --permuter toolchain/permuter/validation.tsv --min-map 10 --min-permuter 2"
+        command: "python \"{{project.vars.orq_tools}}/check_codegen.py\" --repo . --reference \"{{project.vars.reference_elf}}\" --map decomp/toolchain/codegen/map.tsv --permuter decomp/toolchain/permuter/validation.tsv --min-map 10 --min-permuter 2"
       - name: build_antigo
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_ee_entry.ps1"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_ee_entry.ps1"
       - name: build_base
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/base\""
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/base\""
       - name: sha_base
         kind: compare
         writes: none
@@ -67,7 +67,7 @@ steps:
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/asm\" -AsmOnly"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/asm\" -AsmOnly"
       - name: sha_asm_only
         kind: compare
         writes: none
@@ -77,22 +77,22 @@ steps:
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/textstart\" -Shift textstart -ShiftBytes 2048"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/textstart\" -Shift textstart -ShiftBytes 2048"
       - name: shift_textstart
         kind: compare
         writes: task
         timeout: 600
-        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/textstart/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/textstart/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s"
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/textstart/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/textstart/shift.json\" --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s"
       - name: build_shift_data
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data\" -Shift data -ShiftBytes 2048"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data\" -Shift data -ShiftBytes 2048"
       - name: shift_data
         kind: compare
         writes: task
         timeout: 600
-        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/data/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/data/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s"
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/data/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/data/shift.json\" --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s"
       # DESLIGADO até os testes do repo passarem no main (2 falhas + 2 erros em 06/12):
       # - name: testes_repo
       #   kind: test

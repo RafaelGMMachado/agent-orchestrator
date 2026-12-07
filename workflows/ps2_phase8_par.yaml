@@ -50,8 +50,8 @@ steps:
       Você está numa cópia de trabalho própria (git worktree) da branch `{{git.branch}}`. Leia
       `README.md`, `docs/PHASE_PLAN.md` (tabela de fases e "Phase 7 progress"), `docs/CODEGEN_MAP.md`
       (as regras práticas do compilador — use-as antes de tentar às cegas), `docs/PERMUTER.md`,
-      `docs/FUNCTION_CENSUS.md`, `tools/relocatable_c.py`, `tools/diff_function.py`, `tools/propagate.py`,
-      `src/c/` (exemplos casados), `docs/matching/` (se existir) e `git log --oneline -8` antes de mudar algo.
+      `docs/FUNCTION_CENSUS.md`, `decomp/tools/relocatable_c.py`, `decomp/tools/diff_function.py`, `decomp/tools/propagate.py`,
+      `decomp/src/` (exemplos casados), `docs/matching/` (se existir) e `git log --oneline -8` antes de mudar algo.
       O ELF de referência está copiado nesta cópia de trabalho em `local-data/target/SLUS_213.04`
       (fora do git); o original fica no repositório principal (`$env:ORQ_MAIN_REPO`).
 
@@ -59,10 +59,10 @@ steps:
       Outros lotes da Fase 8 estão rodando AO MESMO TEMPO em outras faixas de endereço, em outras cópias de
       trabalho, talvez com outro executor. Por isso:
       - Trabalhe só nos candidatos da sua faixa. Propagar para gêmeas fora da faixa continua valendo.
-      - Nas listas compartilhadas (`src/c/functions.tsv`, `src/c/propagation.tsv`, `docs/matching/skipped.tsv`,
-        `toolchain/codegen/map.tsv`) só ACRESCENTE linhas no fim; não reordene, não reformate, não apague
+      - Nas listas compartilhadas (`decomp/src/functions.tsv`, `decomp/src/propagation.tsv`, `docs/matching/skipped.tsv`,
+        `decomp/toolchain/codegen/map.tsv`) só ACRESCENTE linhas no fim; não reordene, não reformate, não apague
         linhas de outros lotes. No `docs/PHASE_PLAN.md`, só a sua linha em "Phase 8 progress".
-      - Não mexa em ferramentas do repositório (`tools/`), em `splat/` nem em `docs/census/regions.tsv`,
+      - Não mexa em ferramentas do repositório (`decomp/tools/`, `tools/`), em `decomp/asm/`, `decomp/config/` nem em `docs/census/regions.tsv`,
         `dead_code.tsv` ou `twins.json`: mudança neles conflita com os outros lotes. Se precisar, pare e explique.
       - Ao terminar, o orquestrador traz o main atual para a sua branch (`integrate_base.py`), resolve as
         listas e regenera o censo; só depois roda os gates (o orquestrador commita por você). Se a "Falha
@@ -81,39 +81,49 @@ steps:
       1. Para cada candidato, comece pelo kit `local-data/kit/<função>.md`: o asm do alvo, o rascunho em C
          do m2c (quando houver; é só ponto de partida, costuma errar tipos e ordem) e até 3 funções JÁ CASADAS
          com asm parecido (o C que bate + o asm delas): copie o padrão de escrita da mais parecida. Escreva o
-         C em `src/c/<função>.c`, confira com `tools/diff_function.py` e, quando casar, acrescente a linha em
-         `src/c/functions.tsv`. Use também as regras do mapa de codegen.
+         C em `decomp/src/<função>.c`, confira com `decomp/tools/diff_function.py` e, quando casar, acrescente a linha em
+         `decomp/src/functions.tsv`. Use também as regras do mapa de codegen.
          Não rode o permuter você mesmo: se ficar PERTO (só diferença de registro ou de ordem de
          instruções, até ~8 palavras), salve sua melhor tentativa em `docs/matching/near/<função>.c` (C puro,
          sem `#include`; `asm(".extern ...")` pode ficar), pule o candidato normalmente (passo 3) e siga. Depois
          de você, uma etapa automática roda o permuter nesses arquivos e promove os que baterem.
-      2. Funções casadas com gêmeas em `docs/census/twins.json`: `tools/propagate.py <raiz> --all`.
+      2. Funções casadas com gêmeas em `docs/census/twins.json`: `decomp/tools/propagate.py <raiz> --all`.
       3. Candidato que não casar em tempo razoável: uma linha em `docs/matching/skipped.tsv`
-         (colunas TAB: função, `{{task.id}}`, motivo concreto — ex.: "jtbl_ não suportado",
-         "3 palavras de agendamento após permuter 10 min", "acessa campo de struct desconhecida").
-         Crie o arquivo com cabeçalho `# função<TAB>lote<TAB>motivo` se não existir. Não apague linhas
-         de lotes anteriores; se casar uma função que estava pulada, remova só a linha dela.
-      4. Achado novo e geral do compilador vira entrada em `toolchain/codegen/` + `map.tsv` +
+         (colunas TAB: função, `{{task.id}}`, motivo concreto, categoria). Motivo concreto diz o que
+         difere e o que foi tentado (ex.: "3 palavras de agendamento após permuter 10 min, 4 formas");
+         struct ou tipo desconhecido não é motivo: declare um struct com padding até o campo. Categoria:
+         - `near`: poucas palavras de agendamento, ordem ou layout;
+         - `registrador`: mesmas instruções, só a alocação de registrador difere;
+         - `codegen`: o cc1 gera outra forma com todo C tentado (laço, min.s/max.s, movz x desvio...);
+         - `ferramenta`: casa no `decomp/tools/diff_function.py`, mas uma ferramenta do repo impede (.p2align, jtbl_);
+         - `asm_permanente`: usa instrução sem equivalente em C (sync/ei/di/eret/syscall/mfc0/mtc0/cache
+           ou COP2/VU0); o gate confere no asm e recusa sem essa prova;
+         - `fragmento`: não é função C (começa com addiu $sp positivo, não termina em jr, lê $v0/$v1/$f0
+           sem definir); também conferido no asm.
+         O gate recusa o mesmo motivo repetido em mais de 10 pulados do lote. Crie o arquivo com cabeçalho
+         `# função<TAB>lote<TAB>motivo<TAB>categoria` se não existir. Não apague linhas de lotes
+         anteriores; se casar uma função que estava pulada, remova só a linha dela.
+      4. Achado novo e geral do compilador vira entrada em `decomp/toolchain/codegen/` + `map.tsv` +
          `docs/CODEGEN_MAP.md` (com match.c e contrast.c), como na Fase 7.
-      5. Regenere o censo (`tools/census.py`) e acrescente ao `docs/PHASE_PLAN.md`, seção
+      5. Regenere o censo (`decomp/tools/census.py`) e acrescente ao `docs/PHASE_PLAN.md`, seção
          "Phase 8 progress" (crie se não existir), uma linha: lote, faixa, candidatos, casados à mão,
          propagados, pulados. Não marque a Fase 8 como completa.
 
       ## Como você é verificado (rode antes de terminar; o verificador roda os mesmos comandos)
       Use `<x>` fora do git (ex.: `local-data/build/phase8`).
       - `python "{{project.vars.orq_tools}}/check_batch.py" --repo . --base {{git.base_commit}} --batch {{task.id}} --start {{task.params.chunk.start}} --end {{task.params.chunk.end}} --max-size {{task.params.chunk.max_size}} --min-fraction {{task.params.chunk.min_fraction}} --list "{{task.dir}}/candidates.tsv"`
-        (leia o cabeçalho: todo candidato em C ou pulado com motivo; pelo menos
+        (leia o cabeçalho: todo candidato em C ou pulado com motivo e categoria; pelo menos
         {{task.params.chunk.min_fraction}} dos candidatos em C; `asm()` só com `.extern`/`.set`).
-      - `tools/build_ee_entry.ps1` (build antigo) continua aprovando.
-      - `tools/build_relocatable.ps1 -OutDir <x>/base` (COM as funções em C) e
-        `tools/build_relocatable.ps1 -OutDir <x>/asm -AsmOnly`: os dois com SHA-256
+      - `decomp/tools/build_ee_entry.ps1` (build antigo) continua aprovando.
+      - `decomp/tools/build_relocatable.ps1 -OutDir <x>/base` (COM as funções em C) e
+        `decomp/tools/build_relocatable.ps1 -OutDir <x>/asm -AsmOnly`: os dois com SHA-256
         9f21fe99c96ddad20316b125541baca8b9094a2234b0adf22bc0d8c4b0ba6337
         (`python "{{project.vars.orq_tools}}/check_sha.py" <x>/base/SLUS_213.04`).
-      - `python "{{project.vars.orq_tools}}/check_census.py" --census docs/census/functions.json --reference <ELF de referência> --c-list src/c/functions.tsv --asm splat/asm/cod/000000.s`
-      - `python "{{project.vars.orq_tools}}/check_propagation.py" --asm splat/asm/cod/000000.s --c-list src/c/functions.tsv --propagation src/c/propagation.tsv`
-      - `python "{{project.vars.orq_tools}}/check_codegen.py" --repo . --reference <ELF de referência> --map toolchain/codegen/map.tsv --permuter toolchain/permuter/validation.tsv --min-map 10 --min-permuter 2`
+      - `python "{{project.vars.orq_tools}}/check_census.py" --census docs/census/functions.json --reference <ELF de referência> --c-list decomp/src/functions.tsv --asm decomp/asm/cod/000000.s`
+      - `python "{{project.vars.orq_tools}}/check_propagation.py" --asm decomp/asm/cod/000000.s --c-list decomp/src/functions.tsv --propagation decomp/src/propagation.tsv`
+      - `python "{{project.vars.orq_tools}}/check_codegen.py" --repo . --reference <ELF de referência> --map decomp/toolchain/codegen/map.tsv --permuter decomp/toolchain/permuter/validation.tsv --min-map 10 --min-permuter 2`
       - Com as funções em C no build, `-Shift textstart -ShiftBytes 2048` e `-Shift data -ShiftBytes 2048`
-        passam em `python "{{project.vars.orq_tools}}/check_shift.py" --base <x>/base/SLUS_213.04 --shifted <x>/S/SLUS_213.04 --shift-json <x>/S/shift.json --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s`.
+        passam em `python "{{project.vars.orq_tools}}/check_shift.py" --base <x>/base/SLUS_213.04 --shifted <x>/S/SLUS_213.04 --shift-json <x>/S/shift.json --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s`.
 
       ## Regras
       - O C tem que ser C: `asm()` só para diretivas `.extern`/`.set` (regra `gp-extern-first` do mapa).
@@ -124,8 +134,8 @@ steps:
       - Não instale pacotes. Use só o que já está em `E:\Tools\JusticeLeagueHeroes` (compiladores,
         decomp-permuter, permuter-venv). Se faltar algo, pare e diga o que precisa ser instalado.
       - Não edite à mão um fonte gerado por propagação; corrija a origem ou a ferramenta.
-      - Não altere `splat/asm/` nem `splat/literal_words.txt`, `splat/literal_allowlist.txt`,
-        `splat/split_lo.txt`, salvo se o pedido disser.
+      - Não altere `decomp/asm/` nem `decomp/config/literal_words.txt`, `decomp/config/literal_allowlist.txt`,
+        `decomp/config/split_lo.txt`, salvo se o pedido disser.
       - Commits pequenos na branch atual, mensagens neutras, sem menção a IA, sem `Co-Authored-By`.
         Não faça merge, não troque de branch, não faça push.
       - Se travar em algo que exija mudar a abordagem, pare e explique.
@@ -149,7 +159,7 @@ steps:
     on_fail: build
     max_visits: 6
     timeout: 7200
-    command: "python \"{{project.vars.orq_tools}}/auto_permute.py\" --batch {{task.id}} --reference \"{{project.vars.reference_elf}}\" --minutes {{task.params.permute_minutes | 5}} --budget {{task.params.permute_budget | 40}} --jobs 3"
+    command: "python \"{{project.vars.orq_tools}}/auto_permute.py\" --batch {{task.id}} --reference \"{{project.vars.reference_elf}}\" --probe-minutes 1.5 --minutes {{task.params.permute_minutes | 12}} --promising 50 --budget {{task.params.permute_budget | 40}} --jobs 3"
 
   - id: integrate
     title: Trazer o main atual para a branch (listas compartilhadas e censo)
@@ -171,12 +181,12 @@ steps:
         kind: compare
         writes: none
         timeout: 300
-        command: "python \"{{project.vars.orq_tools}}/check_census.py\" --census docs/census/functions.json --reference \"{{project.vars.reference_elf}}\" --c-list src/c/functions.tsv --asm splat/asm/cod/000000.s"
+        command: "python \"{{project.vars.orq_tools}}/check_census.py\" --census docs/census/functions.json --reference \"{{project.vars.reference_elf}}\" --c-list decomp/src/functions.tsv --asm decomp/asm/cod/000000.s"
       - name: propagacao
         kind: compare
         writes: none
         timeout: 300
-        command: "python \"{{project.vars.orq_tools}}/check_propagation.py\" --asm splat/asm/cod/000000.s --c-list src/c/functions.tsv --propagation src/c/propagation.tsv"
+        command: "python \"{{project.vars.orq_tools}}/check_propagation.py\" --asm decomp/asm/cod/000000.s --c-list decomp/src/functions.tsv --propagation decomp/src/propagation.tsv"
       - name: lote
         kind: compare
         writes: none
@@ -186,17 +196,17 @@ steps:
         kind: compare
         writes: none
         timeout: 1800
-        command: "python \"{{project.vars.orq_tools}}/check_codegen.py\" --repo . --reference \"{{project.vars.reference_elf}}\" --map toolchain/codegen/map.tsv --permuter toolchain/permuter/validation.tsv --min-map 10 --min-permuter 2"
+        command: "python \"{{project.vars.orq_tools}}/check_codegen.py\" --repo . --reference \"{{project.vars.reference_elf}}\" --map decomp/toolchain/codegen/map.tsv --permuter decomp/toolchain/permuter/validation.tsv --min-map 10 --min-permuter 2"
       - name: build_antigo
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_ee_entry.ps1"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_ee_entry.ps1"
       - name: build_base
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/base\""
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/base\""
       - name: sha_base
         kind: compare
         writes: none
@@ -206,7 +216,7 @@ steps:
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/asm\" -AsmOnly"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/asm\" -AsmOnly"
       - name: sha_asm_only
         kind: compare
         writes: none
@@ -216,22 +226,22 @@ steps:
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/textstart\" -Shift textstart -ShiftBytes 2048"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/textstart\" -Shift textstart -ShiftBytes 2048"
       - name: shift_textstart
         kind: compare
         writes: task
         timeout: 600
-        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/textstart/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/textstart/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s"
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/textstart/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/textstart/shift.json\" --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s"
       - name: build_shift_data
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data\" -Shift data -ShiftBytes 2048"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data\" -Shift data -ShiftBytes 2048"
       - name: shift_data
         kind: compare
         writes: task
         timeout: 600
-        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/data/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/data/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s"
+        command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/data/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/data/shift.json\" --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s"
       # DESLIGADO até os testes do repo passarem no main (2 falhas + 2 erros em 06/12):
       # - name: testes_repo
       #   kind: test

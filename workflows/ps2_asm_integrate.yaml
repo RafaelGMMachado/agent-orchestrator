@@ -1,4 +1,4 @@
-# Integra no build principal os trechos já incorporados em src/asm/ee/pre_entry/ e estende o byte gate.
+# Integra no build principal os trechos já incorporados em decomp/asm/ee/pre_entry/ e estende o byte gate.
 # Roda UMA tarefa por vez (trava "integracao"): é a única que edita entry.ld / build_ee_entry.ps1.
 # Uso: python main.py run -p JLH-PS2-Recomp -w ps2_asm_integrate "Integrar os trechos pre_entry ..."
 name: ps2_asm_integrate
@@ -23,12 +23,12 @@ steps:
       `docs/PHASE_PLAN.md` (só o necessário) e confira `git status` antes de mudar algo.
 
       ## O que fazer
-      1. `tools/build_ee_entry.ps1`: os dados do jogo (`local-data/`, ignorada pelo git) NÃO existem
+      1. `decomp/tools/build_ee_entry.ps1`: os dados do jogo (`local-data/`, ignorada pelo git) NÃO existem
          na worktree. Faça o script ler o ELF de referência de `$env:ORQ_MAIN_REPO` quando a variável
          existir (senão, do próprio repositório, como hoje). A saída do build pode continuar em
          `local-data/build/` da cópia em que o script roda. Mantenha a checagem do SHA-256 fixado.
-      2. Inclua todos os `src/asm/ee/pre_entry/text_*.s` presentes, em ordem de endereço, antes do
-         slice atual: fontes no assembler, seções no `src/asm/ee/entry.ld` na ordem de endereço, início
+      2. Inclua todos os `decomp/asm/ee/pre_entry/text_*.s` presentes, em ordem de endereço, antes do
+         slice atual: fontes no assembler, seções no `decomp/asm/ee/entry.ld` na ordem de endereço, início
          do link no menor endereço integrado, e `expectedLength`/endereço inicial da comparação
          ajustados para cobrir tudo de forma CONTÍGUA. Se houver buraco entre trechos, pare e relate.
       3. Rode `. .\tools\ps2dev-env.ps1; .\tools\build_ee_entry.ps1` até "Byte match aprovado" na
@@ -55,7 +55,7 @@ steps:
         kind: build
         writes: repo
         timeout: 1800
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_ee_entry.ps1"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_ee_entry.ps1"
 
   - id: report
     type: report

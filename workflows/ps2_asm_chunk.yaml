@@ -1,6 +1,6 @@
 # Fase de assembly: UM trecho [início, fim) do .text vira um arquivo .s que monta, linka e bate byte a
 # byte com o ELF de referência no endereço original. Sem planejador e sem revisor: a prova é o byte gate.
-# Cada tarefa trabalha na própria worktree e cria SÓ o próprio arquivo (src/asm/ee/pre_entry/...),
+# Cada tarefa trabalha na própria worktree e cria SÓ o próprio arquivo (decomp/asm/ee/pre_entry/...),
 # então várias rodam em paralelo e os merges não conflitam. A inclusão no build principal
 # (entry.ld / build_ee_entry.ps1) é feita depois, uma vez só, pelo workflow ps2_asm_integrate.
 # Criação das tarefas: python main.py funcoes trechos <faixas do Ghidra> --inicio 0x... --fim 0x... --trechos N
@@ -51,7 +51,7 @@ steps:
       4. Repita até o verificador imprimir "Byte match aprovado".
 
       ## Regras
-      - NÃO altere `src/asm/ee/entry.ld`, `tools/build_ee_entry.ps1`, outros `.s`, docs ou ferramentas:
+      - NÃO altere `decomp/asm/ee/entry.ld`, `decomp/tools/build_ee_entry.ps1`, outros `.s`, docs ou ferramentas:
         a integração no build principal é uma tarefa separada.
       - Não faça commit, branch, merge nem push: o orquestrador cuida do git.
       - Não declare o jogo jogável nem o executável completo.

@@ -20,13 +20,13 @@ steps:
       {{task.request}}
 
       Você está numa cópia de trabalho própria (git worktree). Leia o README, `docs/PHASE_PLAN.md` e
-      `tools/build_ee_entry.ps1` (só o necessário) e confira `git status` antes de mudar algo.
+      `decomp/tools/build_ee_entry.ps1` (só o necessário) e confira `git status` antes de mudar algo.
       Os dados do jogo (`local-data/`) só existem no repositório principal: o build já usa
       `$env:ORQ_MAIN_REPO` para achar o ELF de referência; faça o mesmo para qualquer leitura nova.
 
       ## Situação
       - `.text` inteiro (0x00100000–0x0039FFD7) já é remontado pelo build com byte gate.
-      - `src/asm/ee/data/data_*.s` (8 arquivos, já validados um a um) cobrem 0x0039FFD8–0x003FA827:
+      - `decomp/asm/ee/data/data_*.s` (8 arquivos, já validados um a um) cobrem 0x0039FFD8–0x003FA827:
         `.vutext`, `.data`, `.rodata`, `.gcc_except_table`, `.sdata`. Cada pedaço é uma seção de entrada
         com o nome da seção de origem e o endereço (ex.: `.rodata.d_003c8200`); padding entre seções
         fica com a seção seguinte.
@@ -37,17 +37,17 @@ steps:
         arquivo 0x00300D0C). Confira tudo você mesmo nos cabeçalhos do ELF; não confie só nisto.
 
       ## O que fazer
-      1. Segmento carregado: inclua os `data_*.s` no build (assembler + `src/asm/ee/entry.ld`, em ordem
+      1. Segmento carregado: inclua os `data_*.s` no build (assembler + `decomp/asm/ee/entry.ld`, em ordem
          de endereço, logo depois do código) e estenda o byte gate para 0x00100000..0x003FA827
          (`expectedLength` 0x2FA828), contíguo. Mantenha a checagem do SHA-256 fixado da referência.
          Rode `. .\tools\ps2dev-env.ps1; .\tools\build_ee_entry.ps1` até "Byte match aprovado".
       2. ELF inteiro: produza `local-data/build/ee-entry/SLUS_213.04` (ou nome equivalente documentado)
          cujo SHA-256 seja igual ao fixado (9f21fe99...). Abordagem recomendada, determinística:
-         um "contêiner" em assembly (`src/asm/ee/elf_container.s` ou similar) com o cabeçalho ELF, o
+         um "contêiner" em assembly (`decomp/asm/ee/elf_container.s` ou similar) com o cabeçalho ELF, o
          program header e o padding até 0x1000, depois `.incbin` do segmento REMONTADO pelo passo 1
          (nunca do ELF de referência), depois o conteúdo não carregado e a tabela de seções; montado e
          convertido com `objcopy -O binary`. O conteúdo fixo do contêiner pode ser gerado por um script
-         versionado em `tools/` que lê o ELF de referência (como os outros geradores); explique o que
+         versionado em `decomp/tools/` que lê o ELF de referência (como os outros geradores); explique o que
          cada parte é em comentários. Se preferir fazer o ld gerar as seções de verdade, tudo bem, desde
          que o resultado bata.
       3. O build deve imprimir o SHA-256 do ELF reconstruído e falhar se ele não for o fixado, além
@@ -80,7 +80,7 @@ steps:
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_ee_entry.ps1"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_ee_entry.ps1"
 
   - id: report
     type: report

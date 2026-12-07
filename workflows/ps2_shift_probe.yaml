@@ -21,7 +21,7 @@ steps:
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/base\""
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/base\""
       - name: sha_base
         kind: compare
         writes: none
@@ -31,32 +31,32 @@ steps:
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee04\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE04"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee04\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE04"
       - name: build_data_3aee08
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee08\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE08"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee08\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE08"
       - name: build_data_3aee0c
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee0c\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE0C"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee0c\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE0C"
       - name: build_data_3aee10
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee10\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE10"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee10\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE10"
       - name: build_data_3aee18
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee18\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE18"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee18\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE18"
       - name: build_data_3aee20
         kind: build
         writes: repo
         timeout: 2400
-        command: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee20\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE20"
+        command: "powershell -NoProfile -ExecutionPolicy Bypass -File decomp/tools/build_relocatable.ps1 -OutDir \"{{task.dir}}/reloc/data_3aee20\" -Shift data -ShiftBytes 2048 -ShiftAt 0x003AEE20"
 
   - id: report
     type: report
