@@ -571,6 +571,7 @@ class Engine:
         if gitutils.current_branch(repo) == branch:
             return StepResult("ok", f"já na branch {branch}")
         if gitutils.branch_exists(repo, branch):
+            t.base_branch = t.base_branch or gitutils.current_branch(repo)
             gitutils.checkout(repo, branch)
             t.branch = branch
             return StepResult("ok", f"branch {branch} retomada")
@@ -595,10 +596,21 @@ class Engine:
         t, p = self.task, self.project
         path = Path(p.worktrees_dir) / t.id
         if t.worktree and Path(t.worktree).exists():
+            if not t.base_branch or not t.base_commit:
+                t.base_branch = t.base_branch or gitutils.current_branch(p.repo)
+                if not t.base_commit and t.branch:
+                    mb = gitutils._git(p.repo, "merge-base", t.base_branch, t.branch, check=False)
+                    t.base_commit = (mb.stdout or "").strip() or None
+                t.save()
             return StepResult("ok", f"cópia de trabalho retomada em {t.worktree}")
         path.parent.mkdir(parents=True, exist_ok=True)
         with concurrency.repo_lock(p.repo):  # tarefas paralelas não criam worktrees ao mesmo tempo
             if gitutils.branch_exists(p.repo, branch):
+                # branch que sobrou de uma execução interrompida: a base pode não ter sido gravada
+                t.base_branch = t.base_branch or gitutils.current_branch(p.repo)
+                if not t.base_commit:
+                    mb = gitutils._git(p.repo, "merge-base", t.base_branch, branch, check=False)
+                    t.base_commit = (mb.stdout or "").strip() or None
                 gitutils._git(p.repo, "worktree", "add", str(path), branch)
             else:
                 t.base_branch = gitutils.current_branch(p.repo)

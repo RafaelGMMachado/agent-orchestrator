@@ -22,6 +22,15 @@ steps:
     timeout: 900
     command: "python \"{{project.vars.orq_tools}}/candidate_kit.py\" --repo . --out local-data/kit --start {{task.params.chunk.start}} --end {{task.params.chunk.end}} --max-size {{task.params.chunk.max_size}} --list \"{{task.dir}}/candidates.tsv\" --copy-reference \"{{project.vars.reference_elf}}\""
 
+  - id: automatch
+    title: Casamento automático dos candidatos fáceis (sem agente)
+    type: command
+    output: automatch.md
+    on_fail: build
+    max_visits: 3
+    timeout: 1800
+    command: "python \"{{project.vars.orq_tools}}/auto_match.py\" --batch {{task.id}} --reference \"{{project.vars.reference_elf}}\" --kit local-data/kit --start {{task.params.chunk.start}} --end {{task.params.chunk.end}} --max-size {{task.params.chunk.max_size}} --list \"{{task.dir}}/candidates.tsv\" --jobs 4"
+
   - id: build
     title: Casar as funções do lote
     type: agent
@@ -223,6 +232,12 @@ steps:
         writes: task
         timeout: 600
         command: "python \"{{project.vars.orq_tools}}/check_shift.py\" --base \"{{task.dir}}/reloc/base/SLUS_213.04\" --shifted \"{{task.dir}}/reloc/data/SLUS_213.04\" --shift-json \"{{task.dir}}/reloc/data/shift.json\" --strict --allow splat/literal_allowlist.txt --opaque-file splat/literal_words.txt --asm splat/asm/cod/000000.s"
+      # DESLIGADO até os testes do repo passarem no main (2 falhas + 2 erros em 06/12):
+      # - name: testes_repo
+      #   kind: test
+      #   writes: none
+      #   timeout: 1200
+      #   command: "python -m unittest discover -s tests"
 
   - id: report
     type: report
