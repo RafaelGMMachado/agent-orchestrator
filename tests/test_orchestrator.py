@@ -158,7 +158,9 @@ class EncodingGuardTests(unittest.TestCase):
         from orchestrator.encoding_guard import find_mojibake
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
-            (repo / "ok.md").write_text("Decisão: ação e opção.\n", encoding="utf-8")
+            (repo / "ok.md").write_text("Decisão: ação e opção.\n"
+                                        "Consulta https://api.github.com/advisories?ecosystem=pip e `a?b`.\n",
+                                        encoding="utf-8")
             (repo / "ok.cs").write_text('var x = a?b:c; var y = foo?.Bar; // ação\nvar s = "Não";\n', encoding="utf-8")
             (repo / "bad.md").write_text("linha boa\nDecisÃ£o ruim\n", encoding="utf-8")
             (repo / "bad2.md").write_text("## Atualiza??o\n", encoding="utf-8")

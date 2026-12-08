@@ -21,11 +21,16 @@ _QUESTION_IN_WORD = re.compile(r"[A-Za-zÀ-ÿ]\?{1,2}[a-zà-ÿ]")
 _CS_COMMENT = re.compile(r"//.*$")
 _CS_STRING = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 
+# URLs e código entre crases têm "?" legítimo ("advisories?ecosystem=pip"): ficam fora da busca do "?".
+_URL_OR_CODE = re.compile(r"[a-z][a-z0-9+.-]*://\S+|`[^`]*`", re.IGNORECASE)
+
 
 def _suspicious_segments(path: Path, line: str) -> list[str]:
     if path.suffix == ".cs":
-        return _CS_COMMENT.findall(line) + _CS_STRING.findall(line)
-    return [line]
+        segments = _CS_COMMENT.findall(line) + _CS_STRING.findall(line)
+    else:
+        segments = [line]
+    return [_URL_OR_CODE.sub(" ", segment) for segment in segments]
 
 
 def find_mojibake(repo: Path, paths: list[str], limit: int = 20) -> list[str]:
