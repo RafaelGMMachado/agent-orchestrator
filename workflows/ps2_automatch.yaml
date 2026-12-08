@@ -43,6 +43,11 @@ steps:
         writes: none
         timeout: 300
         command: "python \"{{project.vars.orq_tools}}/check_propagation.py\" --asm decomp/asm/cod/000000.s --c-list decomp/src/functions.tsv --propagation decomp/src/propagation.tsv"
+      - name: portabilidade
+        kind: compare
+        writes: none
+        timeout: 600
+        command: "python decomp/tools/check_portability.py"
       - name: codegen_permuter
         kind: compare
         writes: none

@@ -102,6 +102,7 @@ steps:
         (`python "{{project.vars.orq_tools}}/check_sha.py" <x>/base/SLUS_213.04`).
       - `python "{{project.vars.orq_tools}}/check_census.py" --census docs/census/functions.json --reference <ELF de referência> --c-list decomp/src/functions.tsv --asm decomp/asm/cod/000000.s`
       - `python "{{project.vars.orq_tools}}/check_propagation.py" --asm decomp/asm/cod/000000.s --c-list decomp/src/functions.tsv --propagation decomp/src/propagation.tsv`
+      - `python decomp/tools/check_portability.py` (portão de portabilidade, regras em docs/PORTABILITY.md: sem `long`, sem cast entre ponteiro e int; falha se um .c passar da base)
       - `python "{{project.vars.orq_tools}}/check_codegen.py" --repo . --reference <ELF de referência> --map decomp/toolchain/codegen/map.tsv --permuter decomp/toolchain/permuter/validation.tsv --min-map 10 --min-permuter 2`
       - Com as funções em C no build, `-Shift textstart -ShiftBytes 2048` e `-Shift data -ShiftBytes 2048`
         passam em `python "{{project.vars.orq_tools}}/check_shift.py" --base <x>/base/SLUS_213.04 --shifted <x>/S/SLUS_213.04 --shift-json <x>/S/shift.json --strict --allow decomp/config/literal_allowlist.txt --opaque-file decomp/config/literal_words.txt --asm decomp/asm/cod/000000.s`.
@@ -164,6 +165,11 @@ steps:
         writes: none
         timeout: 300
         command: "python \"{{project.vars.orq_tools}}/check_batch.py\" --repo . --base {{git.base_commit}} --batch {{task.id}} --start {{task.params.chunk.start}} --end {{task.params.chunk.end}} --max-size {{task.params.chunk.max_size}} --min-fraction {{task.params.chunk.min_fraction}} --list \"{{task.dir}}/candidates.tsv\""
+      - name: portabilidade
+        kind: compare
+        writes: none
+        timeout: 600
+        command: "python decomp/tools/check_portability.py"
       - name: codegen_permuter
         kind: compare
         writes: none
