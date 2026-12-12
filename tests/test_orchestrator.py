@@ -33,6 +33,13 @@ def git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
 
 
+def copy_workflows(src: Path, dst: Path) -> None:
+    """Copia workflows/ e projects/*/workflows/ (workflows de projeto, em repositório privado)."""
+    shutil.copytree(src / "workflows", dst / "workflows")
+    for pw in sorted((src / "projects").glob("*/workflows")):
+        shutil.copytree(pw, dst / "projects" / pw.parent.name / "workflows")
+
+
 class Sandbox:
     """Raiz temporária do orquestrador + repositório git do projeto."""
 
@@ -40,7 +47,7 @@ class Sandbox:
         self.tmp = Path(tempfile.mkdtemp(prefix="orq-test-"))
         self.root = self.tmp / "orq"
         self.repo = self.tmp / "repo"
-        shutil.copytree(ROOT / "workflows", self.root / "workflows")
+        copy_workflows(ROOT, self.root)
         self.repo.mkdir()
         git(self.repo, "init", "-q", "-b", "main")
         git(self.repo, "config", "user.email", "test@example.com")
@@ -216,7 +223,7 @@ class CurrentProjectTests(unittest.TestCase):
         for name in ("Alfa", "Beta"):
             (self.tmp / "projects" / name).mkdir(parents=True)
             (self.tmp / "projects" / name / "project.yaml").write_text(json.dumps({"name": name}), encoding="utf-8")
-        shutil.copytree(ROOT / "workflows", self.tmp / "workflows")
+        copy_workflows(ROOT, self.tmp)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)

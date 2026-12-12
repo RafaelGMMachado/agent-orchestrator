@@ -234,15 +234,26 @@ def set_current_project(name: str | None, root: Path = ROOT) -> None:
 
 
 # --------------------------------------------------------------- workflows
+def _workflow_dirs(root: Path) -> list[Path]:
+    """Pastas de workflows: a global (workflows/) e a de cada projeto (projects/*/workflows/).
+    Workflows de projeto podem ficar num repositório privado próprio do projeto (projetos são ignorados
+    pelo git principal). Se o mesmo nome existir nas duas, vale o global."""
+    root = Path(root)
+    dirs = [root / "workflows"]
+    pdir = root / "projects"
+    if pdir.is_dir():
+        dirs += sorted(d / "workflows" for d in pdir.iterdir() if d.is_dir())
+    return [d for d in dirs if d.is_dir()]
+
+
 def list_workflows(root: Path = ROOT) -> list[str]:
-    wdir = Path(root) / "workflows"
-    return sorted(p.stem for p in wdir.glob("*.yaml")) if wdir.is_dir() else []
+    return sorted({p.stem for d in _workflow_dirs(root) for p in d.glob("*.yaml")})
 
 
 def load_workflow(name: str, root: Path = ROOT) -> dict:
-    path = Path(root) / "workflows" / f"{name}.yaml"
-    if not path.exists():
-        raise ConfigError(f"Workflow '{name}' não encontrado em {path.parent}")
+    path = next((d / f"{name}.yaml" for d in _workflow_dirs(root) if (d / f"{name}.yaml").exists()), None)
+    if path is None:
+        raise ConfigError(f"Workflow '{name}' não encontrado em {Path(root) / 'workflows'} nem em projects/*/workflows")
     wf = load_yaml(path)
     wf.setdefault("name", name)
     validate_workflow(wf)

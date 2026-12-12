@@ -673,12 +673,12 @@ class ChunkTests(ExtensionTestCase):
             f"blob = bytearray(data[int(sys.argv[2], 16) - 0x100000:int(sys.argv[3], 16) - 0x100000])\n"
             + ("" if good else "blob[8] ^= 0xFF\n")
             + "(out / 'chunk.bin').write_bytes(bytes(blob)); print('gate simulado')\n", encoding="utf-8")
-        text = (sb.root / "workflows" / "ps2_asm_chunk.yaml").read_text(encoding="utf-8")
+        text = (sb.root / "projects" / "JLH-PS2-Recomp" / "workflows" / "ps2_asm_chunk.yaml").read_text(encoding="utf-8")
         wf = __import__("yaml").safe_load(text)
         verify = next(s for s in wf["steps"] if s["id"] == "verify")
         verify["commands"][0]["command"] = (f"{PY} \"{fake}\" \"{{{{task.dir}}}}/build\" "
                                             "{{task.params.chunk.start}} {{task.params.chunk.end}}")
-        (sb.root / "workflows" / "ps2_asm_chunk.yaml").write_text(json.dumps(wf), encoding="utf-8")
+        (sb.root / "projects" / "JLH-PS2-Recomp" / "workflows" / "ps2_asm_chunk.yaml").write_text(json.dumps(wf), encoding="utf-8")
         data = json.loads((sb.root / "projects" / "Demo" / "project.yaml").read_text(encoding="utf-8"))
         data["vars"] = {"reference_elf": str(sb.tmp / "ref.elf"), "orq_tools": "x", "disasm_listing": "x"}
         (sb.root / "projects" / "Demo" / "project.yaml").write_text(json.dumps(data), encoding="utf-8")
