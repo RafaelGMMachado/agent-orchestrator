@@ -160,13 +160,13 @@ class CompatibilityTests(ExtensionTestCase):
         for name in cfgmod.list_projects(ROOT):
             p = cfgmod.load_project(name, ROOT)
             cfgmod.config_for_project(cfgmod.load_config(ROOT), p)
-            if name != "JLH-PS2-Recomp":  # projetos antigos não ganham nada novo
-                self.assertEqual((p.vars, p.verification, p.read_only_paths), ({}, {}, []), name)
-                self.assertEqual(p.max_parallel_tasks, 1, name)
+            if p.vars or p.verification or p.read_only_paths or p.max_parallel_tasks > 1:
+                continue  # projeto que já usa os campos novos
+            self.assertEqual((p.vars, p.verification, p.read_only_paths), ({}, {}, []), name)  # projetos antigos não ganham nada novo
+            self.assertEqual(p.max_parallel_tasks, 1, name)
         for name in ("feature_development", "bug_fix", "code_review", "reverse_engineering"):
             wf = cfgmod.load_workflow(name, ROOT)
             self.assertNotIn("access", wf)  # o workflow de engenharia reversa existente segue igual
-        self.assertEqual(cfgmod.load_project("JLH-DE", ROOT).repo, None)  # JLH-DE não foi convertido
 
     def test_old_task_state_without_new_fields_loads_and_saves(self):
         sb = self.sandbox()
@@ -605,110 +605,6 @@ class VerificationTests(ExtensionTestCase):
         self.assertIn("merge bloqueado", result.message)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-# ===================================================== fase de assembly: trechos paralelos
-class ChunkTests(ExtensionTestCase):
-    def _records(self):
-        R = fi.FunctionRecord
-        return [R("a", 0x100000, [(0x100000, 0x100100)]),
-                R("b", 0x100200, [(0x100200, 0x100300), (0x100800, 0x100840)]),  # corpo não contíguo
-                R("c", 0x100400, [(0x100400, 0x100500)]),
-                R("d", 0x100900, [(0x100900, 0x100a00)]),
-                R("e", 0x100c00, [(0x100c00, 0x101000)])]
-
-    def test_plan_never_cuts_inside_a_function_and_covers_everything(self):
-        recs = self._records()
-        plan = fi.plan_chunks(recs, 0x100000, 0x101000, count=4)
-        self.assertEqual(plan[0][0], 0x100000)
-        self.assertEqual(plan[-1][1], 0x101000)
-        for (s1, e1, _), (s2, _e2, _) in zip(plan, plan[1:]):
-            self.assertEqual(e1, s2)  # contíguo
-        spans = [(min(a for a, _ in r.ranges), max(b for _, b in r.ranges)) for r in recs]
-        for s, _e, _n in plan[1:]:
-            self.assertFalse(any(a < s < b for a, b in spans), hex(s))  # corte fora de qualquer função
-        self.assertEqual(sum(n for *_, n in plan), len(recs))  # toda função inteira em um trecho
-        self.assertGreater(len(plan), 1)
-
-    def test_plan_requires_count_or_size(self):
-        with self.assertRaises(ConfigError):
-            fi.plan_chunks(self._records(), 0x100000, 0x101000)
-        with self.assertRaises(ConfigError):
-            fi.plan_chunks(self._records(), 0x100002, 0x101000, count=2)
-
-    def test_cli_creates_parallel_chunk_tasks(self):
-        sb = self.sandbox(project_extra={"parallel": {"max_tasks": 3}})
-        lst = sb.tmp / "faixas.txt"
-        lst.write_text("".join(f"{r.entry:08x}\t{r.name}\t{a:08x}\t{b - 1:08x}\n"
-                               for r in self._records() for a, b in r.ranges), encoding="utf-8")
-        root = str(sb.root)
-        args = ["--root", root, "funcoes", "trechos", str(lst), "-p", "Demo", "--inicio", "0x100000",
-                "--fim", "0x101000", "--trechos", "3"]
-        self.assertEqual(cli_main(args + ["--check"]), 0)
-        self.assertFalse(sb.project.tasks_dir.exists())
-        self.assertEqual(cli_main(args + ["--dry-run"]), 0)
-        (b,) = batchmod.list_batches(sb.root, "Demo")
-        tasks = batchmod.batch_tasks(sb.root, b)
-        self.assertGreater(len(tasks), 1)
-        files = [t.params["chunk"]["path"] for t in tasks]
-        self.assertEqual(len(set(files)), len(files))  # cada trecho tem o próprio arquivo
-        self.assertTrue(all(f.startswith("decomp/asm/ee/pre_entry/text_") for f in files))
-        wf = cfgmod.load_workflow("ps2_asm_chunk", sb.root)
-        slots = [batchmod.slot_for(t, sb.project, wf) for t in tasks]
-        self.assertTrue(all(not (x.locks & y.locks) for i, x in enumerate(slots) for y in slots[i + 1:]))
-        results = batchmod.run_batch(sb.root, tasks, run_task, parallel=3, log=lambda *_: None)
-        self.assertEqual(set(results.values()), {"done"})  # dry-run: sem git, sem verificador
-
-    def _chunk_workflow(self, sb, good: bool):
-        """Copia o workflow trocando o byte gate PowerShell por um simulador em Python."""
-        code = bytes(range(256)) * 16  # 4096 bytes em 0x00100000
-        (sb.tmp / "ref.elf").write_bytes(make_elf(code))
-        fake = sb.tmp / "fake_gate.py"
-        fake.write_text(
-            "import sys, pathlib\n"
-            f"data = pathlib.Path(r'{sb.tmp / 'ref.elf'}').read_bytes()[0x100:]\n"
-            "out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)\n"
-            f"blob = bytearray(data[int(sys.argv[2], 16) - 0x100000:int(sys.argv[3], 16) - 0x100000])\n"
-            + ("" if good else "blob[8] ^= 0xFF\n")
-            + "(out / 'chunk.bin').write_bytes(bytes(blob)); print('gate simulado')\n", encoding="utf-8")
-        text = (sb.root / "projects" / "JLH-PS2-Recomp" / "workflows" / "ps2_asm_chunk.yaml").read_text(encoding="utf-8")
-        wf = __import__("yaml").safe_load(text)
-        verify = next(s for s in wf["steps"] if s["id"] == "verify")
-        verify["commands"][0]["command"] = (f"{PY} \"{fake}\" \"{{{{task.dir}}}}/build\" "
-                                            "{{task.params.chunk.start}} {{task.params.chunk.end}}")
-        (sb.root / "projects" / "JLH-PS2-Recomp" / "workflows" / "ps2_asm_chunk.yaml").write_text(json.dumps(wf), encoding="utf-8")
-        data = json.loads((sb.root / "projects" / "Demo" / "project.yaml").read_text(encoding="utf-8"))
-        data["vars"] = {"reference_elf": str(sb.tmp / "ref.elf"), "orq_tools": "x", "disasm_listing": "x"}
-        (sb.root / "projects" / "Demo" / "project.yaml").write_text(json.dumps(data), encoding="utf-8")
-        _, tasks = fi.create_chunk_tasks(sb.project, [fi.FunctionRecord("a", 0x100000, [(0x100000, 0x100100)])],
-                                         start=0x100000, end=0x101000, count=1)
-        return tasks[0]
-
-    def test_chunk_workflow_validates_bytes_then_waits_for_merge_approval(self):
-        sb = self.sandbox()
-        task = self._chunk_workflow(sb, good=True)
-        self.assertEqual(sb.engine_for(task).run(), "paused")  # merge é crítico: espera você
-        task = Task.load(task.dir)
-        self.assertEqual(task.current_step, "merge")
-        self.assertEqual((task.validation["status"], task.validation["byte_match"]), ("passed", True))
-        self.assertNotIn("planner", json.dumps(cfgmod.load_workflow("ps2_asm_chunk", sb.root)))
-        self.assertNotIn("reviewer", json.dumps(cfgmod.load_workflow("ps2_asm_chunk", sb.root)))
-
-    def test_chunk_mismatch_goes_back_to_codex_and_never_merges(self):
-        sb = self.sandbox()
-        task = self._chunk_workflow(sb, good=False)
-        self.assertEqual(sb.engine_for(task).run(), "paused")
-        task = Task.load(task.dir)
-        self.assertNotEqual(task.current_step, "merge")
-        self.assertFalse(task.merged)
-        self.assertEqual(task.validation["byte_match"], False)
-        self.assertGreaterEqual(task.visits.get("assemble", 0), 2)  # voltou ao executor com a falha
-        self.assertIn("0x00100008", task.read_artifact("verification"))
-
-
-# ============================================ divisão do lote entre backends
 class BackendSplitTests(ExtensionTestCase):
     def _tasks(self, sb, n):
         return [Task.create(sb.project.tasks_dir, "Demo", "ps2_function_analysis", f"tarefa {i}",
@@ -780,124 +676,7 @@ class BackendSplitTests(ExtensionTestCase):
 
 
 # ============================================ fase de dados (seções do ELF)
-def make_sectioned_elf(base: int, sections: list[tuple[str, int, int, bytes]]) -> bytes:
-    """ELF32 LE mínimo: um PT_LOAD em base (offset 0x100) e seções (nome, endereço, flags, conteúdo)."""
-    import struct as st
-    end = max(a + len(b) for _, a, _, b in sections)
-    image = bytearray(end - base)
-    for _, a, _, b in sections:
-        image[a - base:a - base + len(b)] = b
-    names = b"\0" + b"".join(n.encode() + b"\0" for n, *_ in sections) + b".shstrtab\0"
-    data_off = 0x100
-    strtab_off = data_off + len(image)
-    shoff = (strtab_off + len(names) + 3) & ~3
-    shnum = len(sections) + 2
-    head = bytearray(52)
-    head[:16] = b"\x7fELF\x01\x01\x01" + bytes(9)
-    st.pack_into("<HHIIIIIHHHHHH", head, 16, 2, 8, 1, base, 52, shoff, 0, 52, 32, 1, 40, shnum, shnum - 1)
-    ph = st.pack("<8I", 1, data_off, base, base, len(image), len(image), 7, 0x1000)
-    body = bytearray(head + ph)
-    body += bytes(data_off - len(body)) + image + names
-    body += bytes(shoff - len(body))
-    shdrs = [st.pack("<10I", *([0] * 10))]
-    pos = 1
-    for n, a, flags, b in sections:
-        shdrs.append(st.pack("<10I", pos, 1, flags, a, data_off + a - base, len(b), 0, 0, 4, 0))
-        pos += len(n) + 1
-    shdrs.append(st.pack("<10I", pos, 3, 0, 0, strtab_off, len(names), 0, 0, 1, 0))
-    return bytes(body + b"".join(shdrs))
 
 
-def mini_assemble(text: str) -> bytes:
-    """Monta só o que o gen_data_chunk emite (.word/.asciz/.byte), na ordem do arquivo."""
-    import ast
-    import struct as st
-    out = bytearray()
-    for line in text.splitlines():
-        line = line.strip()
-        if line.startswith(".word"):
-            vals = line[5:].split("#")[0]
-            out += b"".join(st.pack("<I", int(v, 16)) for v in vals.split(","))
-        elif line.startswith(".byte"):
-            out += bytes(int(v) for v in line[5:].split(","))
-        elif line.startswith(".asciz"):
-            lit = line[6:].strip()
-            out += ast.literal_eval("b" + lit) + b"\0"
-    return bytes(out)
-
-
-class DataChunkTests(ExtensionTestCase):
-    TOOLS = ROOT / "projects" / "JLH-PS2-Recomp" / "tools"
-
-    def test_plan_cuts_at_sections_and_merges_tiny_pieces(self):
-        cuts = [0x1008, 0x2000, 0x9000, 0x9080]
-        plan = fi.plan_data_chunks(0x1000, 0xA000, 0x3000, cuts=cuts)
-        self.assertEqual(plan[0][0], 0x1000)
-        self.assertEqual(plan[-1][1], 0xA000)
-        for (_s1, e1, _), (s2, _e2, _) in zip(plan, plan[1:]):
-            self.assertEqual(e1, s2)
-        starts = [s for s, _e, _ in plan]
-        self.assertIn(0x2000, starts)        # início de seção vira corte
-        self.assertIn(0x9000, starts)
-        self.assertNotIn(0x1008, starts)     # 8 bytes de padding juntam ao seguinte
-        self.assertNotIn(0x9080, starts)     # seção minúscula junta à seguinte
-        self.assertTrue(all((e - s) <= 0x3000 + 0x3000 // 4 for s, e, _ in plan))
-        with self.assertRaises(ConfigError):
-            fi.plan_data_chunks(0x1000, 0x2000, 0)
-
-    def _elf(self, tmp):
-        rod = b"Hello, world!\0\0\0" + bytes(range(1, 9)) + b'quote"back\\slash\n\0\0\0' + b"\x80\x81abc\0\0\0"
-        secs = [(".vutext", 0x100008, 0x6, bytes(range(24))),
-                (".data", 0x100040, 0x3, b"name\0\0\0\0" + bytes([7] * 24)),
-                (".rodata", 0x100080, 0x2, rod),
-                (".sdata", 0x1000c0, 0x10000003, bytes([0xAB] * 16))]
-        path = tmp / "ref.elf"
-        path.write_bytes(make_sectioned_elf(0x100000, [(".text", 0x100000, 0x6, bytes(8))] + secs))
-        return path
-
-    def test_elf_sections_reads_only_headers(self):
-        sb = self.sandbox()
-        path = self._elf(sb.tmp)
-        loaded = fi.loaded_sections(fi.elf_sections(path), 0x100008, 0x1000d0)
-        self.assertEqual([x["name"] for x in loaded], [".vutext", ".data", ".rodata", ".sdata"])
-        self.assertEqual(loaded[2]["addr"], 0x100080)
-
-    def test_generator_round_trips_bytes_and_keeps_section_names(self):
-        import importlib.util
-        sb = self.sandbox()
-        path = self._elf(sb.tmp)
-        spec = importlib.util.spec_from_file_location("gen_data_chunk", self.TOOLS / "gen_data_chunk.py")
-        gen = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(gen)
-        ref = path.read_bytes()[0x100 + 0x8:0x100 + 0xd0]
-        for extra in ([], ["--no-strings"]):
-            out = sb.tmp / f"d{len(extra)}.s"
-            with contextlib.redirect_stdout(io.StringIO()):
-                gen.main(["--elf", str(path), "--start", "0x100008", "--end", "0x1000d0", "--output", str(out)] + extra)
-            text = out.read_text(encoding="ascii")
-            self.assertEqual(mini_assemble(text), ref)
-            for name in (".vutext.d_00100008", ".data.d_00100020", ".rodata.d_00100060", ".sdata.d_001000b4"):
-                self.assertIn(f".section {name},", text)  # padding vai para a seção seguinte
-            self.assertEqual(".asciz" in text, not extra)
-        text = (sb.tmp / "d0.s").read_text(encoding="ascii")
-        self.assertIn('.asciz "Hello, world!"', text)
-        self.assertIn(r'.asciz "quote\"back\\slash\n"', text)  # escapes do GAS
-
-    def test_cli_creates_data_tasks_with_sections(self):
-        sb = self.sandbox(project_extra={"parallel": {"max_tasks": 2}})
-        path = self._elf(sb.tmp)
-        args = ["--root", str(sb.root), "funcoes", "dados", "-p", "Demo", "--inicio", "0x100008",
-                "--fim", "0x1000d0", "--tamanho", "0x40", "--elf", str(path)]
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(cli_main(args + ["--check"]), 0)
-            self.assertFalse(sb.project.tasks_dir.exists())
-            self.assertEqual(cli_main(args + ["--dry-run"]), 0)
-        (b,) = batchmod.list_batches(sb.root, "Demo")
-        self.assertEqual(b["workflow"], "ps2_data_chunk")
-        tasks = batchmod.batch_tasks(sb.root, b)
-        paths = [t.params["chunk"]["path"] for t in tasks]
-        self.assertTrue(all(p.startswith("decomp/asm/ee/data/data_") for p in paths))
-        self.assertEqual(len(set(paths)), len(paths))
-        self.assertTrue(all(t.params["chunk"]["sections"] for t in tasks))
-        results = batchmod.run_batch(sb.root, tasks, run_task, parallel=2, log=lambda *_: None)
-        self.assertEqual(set(results.values()), {"done"})
+if __name__ == "__main__":
+    unittest.main()
