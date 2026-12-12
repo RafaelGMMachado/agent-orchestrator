@@ -22,3 +22,6 @@ tools/*.state.json
 tools/__pycache__/
 docs/FUNCOES_GRANDES.md
 .claude/skills/funcao-grande/
+# testes de ferramentas privadas do projeto (ficam no repositório privado do projeto)
+tests/test_check_propagation.py
+tests/test_check_shift.py
