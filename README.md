@@ -22,16 +22,16 @@ instalado, ele é usado; senão, um leitor YAML embutido resolve.)
 ## Começando
 
 ```powershell
-cd E:\Orquestrador_IA
+cd CAMINHO\DO\Orquestrador_IA
 python main.py doctor                       # o que está disponível?
-python main.py new-project MeuJogo --repo E:\Projetos\MeuJogo --test "python -m pytest -q"
+python main.py new-project MeuJogo --repo CAMINHO\DO\MeuJogo --test "python -m pytest -q"
 python main.py                              # modo interativo
 ```
 
 Ou direto:
 
 ```powershell
-python main.py run -p JLH-DE -w reverse_engineering "Investigar e implementar um sistema de extração de texturas da ISO original."
+python main.py run -p MeuJogo -w reverse_engineering "Investigar e implementar um sistema de extração de texturas da ISO original."
 ```
 
 Para conhecer o fluxo sem gastar nada: `--dry-run` (agentes simulados, sem
@@ -45,7 +45,7 @@ Projetos não compartilham tarefas, instruções nem branches.
 
 ```powershell
 venv\Scripts\python main.py projeto              # mostra o projeto atual e os disponíveis
-venv\Scripts\python main.py projeto JLH-DE       # troca o projeto atual
+venv\Scripts\python main.py projeto MeuJogo      # troca o projeto atual
 venv\Scripts\python main.py projeto --nenhum     # sem projeto atual (vê todos)
 ```
 
@@ -181,7 +181,7 @@ determinísticos do projeto (montar, linkar, comparar bytes) dão a palavra fina
 binária. Lotes rodam em série por padrão ou em paralelo com isolamento.
 
 ```powershell
-venv\Scripts\python main.py funcoes importar lista.tsv -p JLH-PS2-Recomp --listagem disasm.txt
+venv\Scripts\python main.py funcoes importar lista.tsv -p MeuProjetoPS2 --listagem disasm.txt
 venv\Scripts\python main.py lote run last --paralelo 3
 ```
 

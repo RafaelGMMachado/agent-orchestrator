@@ -13,3 +13,12 @@ settings.local.json
 # projetos (configuração, pedidos e ferramentas de cada um) ficam locais; só o modelo é versionado
 projects/*
 !projects/_template/
+# ferramentas e estado locais do JLH (ficam fora do repositório público)
+tools/vigia_dia.py
+tools/*.log
+tools/*.err
+tools/*.out
+tools/*.state.json
+tools/__pycache__/
+docs/FUNCOES_GRANDES.md
+.claude/skills/funcao-grande/
