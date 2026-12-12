@@ -561,6 +561,8 @@ class Engine:
         timeout = int(step.get("timeout", self.cfg["engine"].get("command_timeout", 1800)))
         try:
             env = dict(os.environ, PYTHONIOENCODING="utf-8")  # saída de scripts Python em UTF-8 no pipe
+            # Pasta da tarefa: comandos longos podem olhar o pedido de pausa/cancelamento (.control) e parar no meio.
+            env["ORQ_TASK_DIR"] = str(t.dir)
             if self.project.has_repo:
                 # Numa cópia de trabalho (worktree) não há pastas geradas pela engine (ex.: Library da Unity):
                 # os comandos de teste podem usar o repositório principal para encontrá-las.
