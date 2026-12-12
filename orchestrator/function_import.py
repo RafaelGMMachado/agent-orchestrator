@@ -2,7 +2,7 @@
 
 Formatos aceitos (detalhes em docs/FUNCOES_PS2.md):
 
-* TSV/CSV SEM cabeçalho, como o exportado pelos scripts do projeto JLH:
+* TSV/CSV SEM cabeçalho, como o exportado pelos scripts de exportação do projeto:
       entrada<TAB>nome<TAB>início<TAB>fim_inclusivo[<TAB>tamanho]
   Várias linhas com a mesma entrada = função com mais de uma faixa (corpo não contíguo).
 * TSV/CSV COM cabeçalho (separador tab, ";" ou ","). Colunas reconhecidas (sem diferenciar
@@ -164,7 +164,7 @@ def _rows_table(text: str, source: str, errors: list, end_inclusive: bool | None
         return []
     first = lines[0][1]
     if "\t" not in first and "\\t" in first:
-        # Export que gravou a sequência literal "\t" em vez do caractere TAB (visto nas listas do JLH).
+        # Export que gravou a sequência literal "\t" em vez do caractere TAB.
         lines = [(n, l.replace("\\t", "\t")) for n, l in lines]
         first = lines[0][1]
     delim = "\t" if "\t" in first else (";" if ";" in first else ",")
@@ -372,7 +372,7 @@ def slice_listing(listing: Path, records: list[FunctionRecord], max_lines: int =
 
 
 def load_symbols(path: Path) -> dict[int, str]:
-    """Mapa externo endereço -> rótulo (ex.: mapa.csv do RetroAchievements: endereço;rótulo;descrição)."""
+    """Mapa externo endereço -> rótulo (formato: endereço;rótulo;descrição)."""
     text = check_context_file(path, None).read_text(encoding="utf-8-sig", errors="replace")
     symbols = {}
     for line in text.splitlines():

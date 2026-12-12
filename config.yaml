@@ -61,7 +61,7 @@ backends:
     read_only_args: ["--allowedTools", "Read,Grep,Glob,WebSearch,WebFetch,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)",
                      "--disallowedTools", "Edit,Write,NotebookEdit"]
     # Executor. Com -p, comandos de terminal fora da lista são negados: libera testes/build do jogo
-    # (dotnet), scripts do JLH (powershell e powershell.exe, python/py) e git de leitura.
+    # (dotnet), scripts do projeto (powershell e powershell.exe, python/py) e git de leitura.
     # O prefixo precisa bater exatamente: em 05/12/2026 "powershell.exe -NoProfile" foi negado por faltar aqui.
     # Desde a versão do Claude Code de 06/12/2026 o agente usa também a ferramenta PowerShell, que tem regras
     # próprias (PowerShell(...)): sem elas, até "python -m unittest" era negado. Comandos de leitura

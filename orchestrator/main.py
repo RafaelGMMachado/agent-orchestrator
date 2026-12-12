@@ -1,7 +1,7 @@
 """Linha de comando do AI Development Orchestrator.
 
     python main.py                         modo interativo
-    python main.py run -p JLH-DE -w feature_development "tarefa..."
+    python main.py run -p MEU_PROJETO -w feature_development "tarefa..."
     python main.py resume <task_id|last>
     python main.py list [-p PROJETO]
     python main.py status <task_id|last>
@@ -508,7 +508,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--contexto-dir", "--context-dir", dest="context_dir",
                    help="pasta com <nome>.s / <nome>.c por função")
     q.add_argument("--simbolos", "--symbols", dest="symbols",
-                   help="mapa externo endereço;rótulo;descrição (ex.: mapa.csv do RetroAchievements)")
+                   help="mapa externo endereço;rótulo;descrição")
     q.add_argument("--filtro", "--filter", dest="filter", help="regex sobre o nome da função")
     q.add_argument("--limite", "--limit", dest="limit", type=int, default=0, help="no máximo N funções")
     q.add_argument("--fim-inclusivo", "--end-inclusive", dest="end_inclusive", action="store_true",

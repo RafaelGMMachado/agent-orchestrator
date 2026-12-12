@@ -205,7 +205,7 @@ class ConfigTests(unittest.TestCase):
     def test_project_overrides_global_config(self):
         cfg = cfgmod._deep_merge(cfgmod.DEFAULTS, {"agents": {"developer": {"backend": "codex", "reasoning_effort": "high"}},
                                                     "engine": {"max_visits_per_step": 3}})
-        project = cfgmod.Project(name="JLH", dir=Path("."), repo=None,
+        project = cfgmod.Project(name="Projeto", dir=Path("."), repo=None,
                                  overrides={"agents": {"developer": {"reasoning_effort": "medium"}},
                                             "engine": {"max_visits_per_step": 5}})
         eff = cfgmod.config_for_project(cfg, project)

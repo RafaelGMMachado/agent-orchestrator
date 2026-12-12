@@ -8,7 +8,7 @@ description: Mostra um resumo do estado do orquestrador (tarefas por projeto, em
 Rode o script e cole a saída inteira na resposta, em bloco de código, como ela veio (a saída da ferramenta não chega ao usuário de forma confiável). Não reescreva, não resuma, não reordene e não troque os ícones ou textos:
 
 ```
-python E:/Orquestrador_IA/.claude/skills/orq-status/status.py
+python .claude/skills/orq-status/status.py
 ```
 
 Por padrão mostra todos os projetos; use `--projeto NOME` para filtrar.
