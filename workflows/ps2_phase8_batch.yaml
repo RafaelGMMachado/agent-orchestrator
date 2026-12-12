@@ -11,6 +11,13 @@ steps:
   - id: branch
     type: git_branch
 
+  - id: preparar
+    title: Gerar o asm na cópia de trabalho (fora do git desde a Fase 9)
+    type: command
+    output: preparar.md
+    timeout: 1800
+    command: "if exist tools/setup.py (python tools/setup.py --elf \"{{project.vars.reference_elf}}\" --ensure) else (echo asm versionado: nada a gerar)"
+
   - id: kit
     title: Kit dos candidatos (asm, rascunho do m2c, funções parecidas já casadas)
     type: command
@@ -45,11 +52,21 @@ steps:
       `{{task.params.chunk.end}}` e tamanho <= `{{task.params.chunk.max_size}}`. A lista está em
       `local-data/kit/INDEX.md` (passo 0 abaixo).
 
-      Você está numa cópia de trabalho própria (git worktree) da branch `{{git.branch}}`. Leia
-      `README.md`, `docs/PHASE_PLAN.md` (tabela de fases e "Phase 7 progress"), `docs/CODEGEN_MAP.md`
-      (as regras práticas do compilador — use-as antes de tentar às cegas), `docs/PERMUTER.md`,
-      `docs/FUNCTION_CENSUS.md`, `decomp/tools/relocatable_c.py`, `decomp/tools/diff_function.py`, `decomp/tools/propagate.py`,
-      `decomp/src/` (exemplos casados), `docs/matching/` (se existir) e `git log --oneline -8` antes de mudar algo.
+      Você está numa cópia de trabalho própria (git worktree) da branch `{{git.branch}}`. Antes de
+      começar, leia só `docs/CODEGEN_MAP.md` (as regras práticas do compilador — use-as antes de tentar às
+      cegas) e `local-data/kit/INDEX.md`; os exemplos casados que interessam já vêm em cada kit.
+
+      ## Economia de contexto (cota de uso limitada)
+      Tudo o que você lê fica na conversa e é reenviado a cada passo: ler demais custa a cota do lote inteiro.
+      - Não leia o código das ferramentas (`decomp/tools/*.py`, `*.ps1`, `{{project.vars.orq_tools}}/*.py`) nem
+        documentos inteiros (README, PHASE_PLAN, PERMUTER, FUNCTION_CENSUS): rode a ferramenta, use `--help`
+        para opções e `grep -n` para achar um trecho específico.
+      - Leia cada kit uma vez; não releia arquivos já lidos nem `cat` em listas grandes (`functions.tsv`,
+        `skipped.tsv`, censo): acrescente com `printf ... >>` e confira com `tail -3`.
+      - Para comparar, use `python "{{project.vars.orq_tools}}/diff_short.py" <função> decomp/src/<função>.c`
+        (mostra só as instruções que diferem; `--full` dá a saída completa do `decomp/tools/diff_function.py`).
+      - Comandos de saída longa (census, propagate, builds, gates): redirecione para um arquivo em
+        `local-data/build/` e mostre só o fim (`| tail -15`) ou as linhas de erro (`grep -n`).
       O ELF de referência está copiado nesta cópia de trabalho em `local-data/target/SLUS_213.04`
       (fora do git); o original fica no repositório principal (`$env:ORQ_MAIN_REPO`).
 
@@ -61,8 +78,8 @@ steps:
          dead_code); não pare por isso.
       1. Para cada candidato, comece pelo kit `local-data/kit/<função>.md`: o asm do alvo, o rascunho em C
          do m2c (quando houver; é só ponto de partida, costuma errar tipos e ordem) e até 3 funções JÁ CASADAS
-         com asm parecido (o C que bate + o asm delas): copie o padrão de escrita da mais parecida. Escreva o
-         C em `decomp/src/<função>.c`, confira com `decomp/tools/diff_function.py` e, quando casar, acrescente a linha em
+         com asm parecido (o C que bate; o asm só da mais parecida): copie o padrão de escrita da mais parecida. Escreva o
+         C em `decomp/src/<função>.c`, confira com `diff_short.py` (acima) e, quando casar, acrescente a linha em
          `decomp/src/functions.tsv`. Use também as regras do mapa de codegen.
          Não rode o permuter você mesmo: se ficar PERTO (só diferença de registro ou de ordem de
          instruções, até ~8 palavras), salve sua melhor tentativa em `docs/matching/near/<função>.c` (C puro,
@@ -150,15 +167,20 @@ steps:
     on_fail: build
     max_visits: 8
     commands:
+      - name: preparar_asm
+        kind: build
+        writes: repo
+        timeout: 1800
+        command: "if exist tools/setup.py (python tools/setup.py --elf \"{{project.vars.reference_elf}}\" --ensure) else (echo asm versionado: nada a gerar)"
       - name: censo
         kind: compare
         writes: none
-        timeout: 300
+        timeout: 900
         command: "python \"{{project.vars.orq_tools}}/check_census.py\" --census docs/census/functions.json --reference \"{{project.vars.reference_elf}}\" --c-list decomp/src/functions.tsv --asm decomp/asm/cod/000000.s"
       - name: propagacao
         kind: compare
         writes: none
-        timeout: 300
+        timeout: 900
         command: "python \"{{project.vars.orq_tools}}/check_propagation.py\" --asm decomp/asm/cod/000000.s --c-list decomp/src/functions.tsv --propagation decomp/src/propagation.tsv"
       - name: lote
         kind: compare

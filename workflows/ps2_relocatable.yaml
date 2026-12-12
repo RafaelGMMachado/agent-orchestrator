@@ -104,6 +104,11 @@ steps:
     on_fail: build
     max_visits: 8
     commands:
+      - name: preparar_asm
+        kind: build
+        writes: repo
+        timeout: 1800
+        command: "if exist tools/setup.py (python tools/setup.py --elf \"{{project.vars.reference_elf}}\" --ensure) else (echo asm versionado: nada a gerar)"
       - name: build_antigo
         kind: build
         writes: repo

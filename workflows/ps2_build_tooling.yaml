@@ -9,6 +9,14 @@ steps:
   - id: branch
     type: git_branch
 
+  # O asm está fora do git desde a Fase 9: sem esta etapa o agente não tem decomp/asm/cod/000000.s.
+  - id: preparar
+    title: Gerar o asm na cópia de trabalho (fora do git desde a Fase 9)
+    type: command
+    output: preparar.md
+    timeout: 1800
+    command: "if exist tools/setup.py (python tools/setup.py --elf \"{{project.vars.reference_elf}}\" --ensure) else (echo asm versionado: nada a gerar)"
+
   - id: build
     title: Mudar as ferramentas de build
     type: agent
@@ -44,6 +52,9 @@ steps:
       ## Regras
       - Só ferramentas de build e testes mudam. Não crie, remova nem altere função em C (`decomp/src/`,
         `functions.tsv`, `propagation.tsv`), nem `decomp/asm/`, `decomp/config/`, censo, `docs/matching/`, `decomp/toolchain/`.
+        Exceção: se a solicitação tiver a linha `PROMOCAO_AUTORIZADA: SIM`, pode alterar exatamente o que ela
+        listar como liberado para a promoção (os gates de SHA, censo e propagação continuam valendo).
+        `decomp/toolchain/` nunca.
       - O resultado do build tem que ser byte a byte o mesmo com e sem cache, com qualquer número de
         processos paralelos.
       - `local-data/` fora do git. Não modifique nem execute a ISO. Não instale pacotes (só biblioteca
@@ -71,15 +82,20 @@ steps:
     on_fail: build
     max_visits: 8
     commands:
+      - name: preparar_asm
+        kind: build
+        writes: repo
+        timeout: 1800
+        command: "if exist tools/setup.py (python tools/setup.py --elf \"{{project.vars.reference_elf}}\" --ensure) else (echo asm versionado: nada a gerar)"
       - name: censo
         kind: compare
         writes: none
-        timeout: 300
+        timeout: 900
         command: "python \"{{project.vars.orq_tools}}/check_census.py\" --census docs/census/functions.json --reference \"{{project.vars.reference_elf}}\" --c-list decomp/src/functions.tsv --asm decomp/asm/cod/000000.s"
       - name: propagacao
         kind: compare
         writes: none
-        timeout: 300
+        timeout: 900
         command: "python \"{{project.vars.orq_tools}}/check_propagation.py\" --asm decomp/asm/cod/000000.s --c-list decomp/src/functions.tsv --propagation decomp/src/propagation.tsv"
       - name: testes
         kind: compare

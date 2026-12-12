@@ -11,6 +11,13 @@ steps:
   - id: branch
     type: git_branch
 
+  - id: preparar
+    title: Gerar o asm na cópia de trabalho (fora do git desde a Fase 9)
+    type: command
+    output: preparar.md
+    timeout: 1800
+    command: "if exist tools/setup.py (python tools/setup.py --elf \"{{project.vars.reference_elf}}\" --ensure) else (echo asm versionado: nada a gerar)"
+
   - id: automatch
     title: Casamento automático em toda a faixa (sem agente)
     type: command
@@ -33,15 +40,20 @@ steps:
     required: true
     max_visits: 12
     commands:
+      - name: preparar_asm
+        kind: build
+        writes: repo
+        timeout: 1800
+        command: "if exist tools/setup.py (python tools/setup.py --elf \"{{project.vars.reference_elf}}\" --ensure) else (echo asm versionado: nada a gerar)"
       - name: censo
         kind: compare
         writes: none
-        timeout: 300
+        timeout: 900
         command: "python \"{{project.vars.orq_tools}}/check_census.py\" --census docs/census/functions.json --reference \"{{project.vars.reference_elf}}\" --c-list decomp/src/functions.tsv --asm decomp/asm/cod/000000.s"
       - name: propagacao
         kind: compare
         writes: none
-        timeout: 300
+        timeout: 900
         command: "python \"{{project.vars.orq_tools}}/check_propagation.py\" --asm decomp/asm/cod/000000.s --c-list decomp/src/functions.tsv --propagation decomp/src/propagation.tsv"
       - name: portabilidade
         kind: compare
