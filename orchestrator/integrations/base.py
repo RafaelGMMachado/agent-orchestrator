@@ -42,7 +42,9 @@ class Backend:
     @property
     def label(self) -> str:
         model = self.cfg.get("model")
-        return f"{self.name} ({model})" if model else self.name
+        text = f"{self.name} ({model})" if model else self.name
+        account = self.cfg.get("account")  # só o backend Claude usa contas
+        return f"{text} [conta {account}]" if account else text
 
     def available(self) -> tuple[bool, str]:
         return True, "ok"

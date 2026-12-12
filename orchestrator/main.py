@@ -78,12 +78,22 @@ def resolve_project(name: str | None, root: Path) -> str:
     return current
 
 
-def new_task(root: Path, project_name: str, workflow: str, request: str, dry_run: bool) -> Task:
+def new_task(root: Path, project_name: str, workflow: str, request: str, dry_run: bool,
+             account: str | None = None) -> Task:
     project = cfgmod.load_project(project_name, root)
     cfgmod.load_workflow(workflow, root)  # valida antes de criar
     if not request.strip():
         raise ConfigError("A descrição da tarefa está vazia.")
-    return Task.create(project.tasks_dir, project_name, workflow, request, dry_run=dry_run)
+    params = {}
+    if account:
+        # Conta Claude da tarefa: vale para todos os papéis do config.yaml (o que não usa o Claude ignora).
+        cfg = cfgmod.load_config(root)
+        accounts = ((cfg.get("backends") or {}).get("claude") or {}).get("accounts") or {}
+        if account not in accounts:
+            raise ConfigError(f"conta Claude '{account}' não está em backends.claude.accounts "
+                              f"(contas: {', '.join(accounts) or 'nenhuma'})")
+        params["agents"] = {role: {"account": account} for role in (cfg.get("agents") or {})}
+    return Task.create(project.tasks_dir, project_name, workflow, request, dry_run=dry_run, params=params)
 
 
 # ----------------------------------------------------------------- comandos
@@ -121,7 +131,8 @@ def cmd_run(args, root: Path) -> int:
         request = Path(args.file).read_text(encoding="utf-8")
     if not request:
         request = console.ask_multiline("Tarefa:")
-    task = new_task(root, resolve_project(args.project, root), args.workflow, request, args.dry_run)
+    task = new_task(root, resolve_project(args.project, root), args.workflow, request, args.dry_run,
+                    getattr(args, "account", None))
     if getattr(args, "branch", None):
         # Continua numa branch existente (ou cria com esse nome): a etapa git_branch usa task.branch.
         task.branch = args.branch
@@ -228,7 +239,8 @@ def cmd_new_project(args, root: Path) -> int:
 def _agents_from_args(args) -> dict:
     from .function_import import make_agents_param
 
-    return make_agents_param(getattr(args, "analyst", None), getattr(args, "reviewer", None))
+    return make_agents_param(getattr(args, "analyst", None), getattr(args, "reviewer", None),
+                             getattr(args, "account", None))
 
 
 def cmd_functions_import(args, root: Path) -> int:
@@ -449,6 +461,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-f", "--file", help="lê a descrição da tarefa de um arquivo")
     p.add_argument("--dry-run", action="store_true", help="agentes simulados, sem git e sem testes")
     p.add_argument("--branch", help="trabalha nesta branch (continua uma branch existente) em vez de criar uma nova")
+    p.add_argument("--conta", "--account", dest="account",
+                   help="conta Claude desta tarefa (ex.: conta2), definida em backends.claude.accounts")
 
     p = sub.add_parser("resume", parents=[common], help="retoma uma tarefa pausada")
     p.add_argument("task_id", nargs="?", default="last")
@@ -482,6 +496,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="read_only (padrão): só documenta; propose: gera propostas, sem aplicar")
     fargs.add_argument("--analista", "--analyst", dest="analyst", help="backend[:modelo] do analista (ex.: claude:opus)")
     fargs.add_argument("--revisor", "--reviewer", dest="reviewer", help="backend[:modelo] do revisor (ex.: codex)")
+    fargs.add_argument("--conta", "--account", dest="account",
+                       help="conta Claude desta tarefa (ex.: conta2), definida em backends.claude.accounts")
     fargs.add_argument("--listagem", "--listing", dest="listing",
                        help="listagem de disassembly (objdump/Ghidra); só as linhas de cada função entram na tarefa")
     fargs.add_argument("--dry-run", action="store_true", help="tarefas com agentes simulados")

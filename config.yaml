@@ -48,6 +48,12 @@ agents:
 
 backends:
   claude:
+    # Contas Claude (cada uma com seu login). Escolha por tarefa: `funcoes ... --conta conta2`, ou por papel
+    # com `account: conta2` no agents.<papel>. Sem escolha, vale a conta padrão do Claude Code.
+    # Cada pasta recebe o login uma vez: CLAUDE_CONFIG_DIR=<pasta> claude  e depois /login.
+    accounts:
+      conta1: "~/.claude"
+      conta2: "~/.claude-2"
     # Claude Code CLI em modo não interativo. O prompt vai via stdin.
     command: ["claude", "-p", "--output-format", "text"]
     # Planejador e revisor: somente leitura. Git só de leitura (diff --stat, diff de um arquivo, log),

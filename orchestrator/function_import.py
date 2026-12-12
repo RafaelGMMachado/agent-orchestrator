@@ -514,7 +514,7 @@ def batches_dir(project: Project) -> Path:
     return project.dir / "batches"
 
 
-def make_agents_param(analyst: str | None, reviewer: str | None) -> dict:
+def make_agents_param(analyst: str | None, reviewer: str | None, account: str | None = None) -> dict:
     from .integrations import BACKENDS
 
     agents = {}
@@ -525,6 +525,11 @@ def make_agents_param(analyst: str | None, reviewer: str | None) -> dict:
         if backend not in BACKENDS:
             raise ConfigError(f"backend '{backend}' desconhecido para {role} (opções: {', '.join(BACKENDS)})")
         agents[role] = {"backend": backend, **({"model": model} if model else {})}
+    if account:
+        # Conta Claude da tarefa: vale para os papéis informados acima (analista e/ou revisor). Se nenhum
+        # foi informado, vale para o analista padrão.
+        for role in [r for r in ("analyst", "reviewer") if r in agents] or ["analyst"]:
+            agents.setdefault(role, {})["account"] = account
     return agents
 
 

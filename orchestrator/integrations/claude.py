@@ -13,6 +13,7 @@ import re
 import time
 import uuid
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from .base import BackendError, CLIBackend, RunRequest
 
@@ -98,6 +99,18 @@ class ClaudeBackend(CLIBackend):
             cmd += ["--effort", effort]
         return cmd
 
+    def account_env(self, base_env: dict) -> dict:
+        """Conta escolhida para a tarefa (`account`) -> CLAUDE_CONFIG_DIR da conta. Sem `account`, o
+        ambiente fica como está (usa a conta padrão do Claude Code)."""
+        account = self.cfg.get("account")
+        if not account:
+            return base_env
+        accounts = self.cfg.get("accounts") or {}
+        if account not in accounts:
+            opts = ", ".join(accounts) or "nenhuma"
+            raise BackendError(f"conta Claude '{account}' não está em backends.claude.accounts (contas: {opts})")
+        return {**base_env, "CLAUDE_CONFIG_DIR": str(Path(str(accounts[account])).expanduser())}
+
     def run(self, req: RunRequest) -> str:
         max_wait = float(self.cfg.get("limit_max_wait_minutes", 330)) * 60
         net_retries = int(self.cfg.get("network_retries", 3))
@@ -106,12 +119,13 @@ class ClaudeBackend(CLIBackend):
         resume = False
         net_failures = 0
         limit_waits = 0
+        env = self.account_env(req.env)
 
         while True:
             cmd = self.base_cmd() + self.mode_args(req.mode)
             cmd += ["--resume", session] if resume else ["--session-id", session]
             prompt = CONTINUE_PROMPT if resume else req.prompt
-            rc, out = self.exec(cmd, prompt, req.cwd, req.timeout or self.cfg.get("timeout"), merge_stderr=False, env=req.env)
+            rc, out = self.exec(cmd, prompt, req.cwd, req.timeout or self.cfg.get("timeout"), merge_stderr=False, env=env)
             if rc == 0:
                 return out.strip()
 
