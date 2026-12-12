@@ -63,8 +63,11 @@ backends:
     # Executor. Com -p, comandos de terminal fora da lista são negados: libera testes/build do jogo
     # (dotnet), scripts do JLH (powershell e powershell.exe, python/py) e git de leitura.
     # O prefixo precisa bater exatamente: em 05/12/2026 "powershell.exe -NoProfile" foi negado por faltar aqui.
+    # Desde a versão do Claude Code de 06/12/2026 o agente usa também a ferramenta PowerShell, que tem regras
+    # próprias (PowerShell(...)): sem elas, até "python -m unittest" era negado. Comandos de leitura
+    # (cat/ls/grep...) liberados porque um comando composto é negado inteiro se uma parte faltar.
     write_args: ["--permission-mode", "acceptEdits",
-                 "--allowedTools", "Bash(dotnet test:*),Bash(dotnet build:*),Bash(powershell -NoProfile:*),Bash(powershell.exe -NoProfile:*),Bash(python:*),Bash(py:*),Bash(E:/Tools/JusticeLeagueHeroes/permuter-venv/Scripts/python.exe:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git ls-files:*),Bash(git check-ignore:*)"]
+                 "--allowedTools", "Bash(dotnet test:*),Bash(dotnet build:*),Bash(powershell -NoProfile:*),Bash(powershell.exe -NoProfile:*),Bash(python:*),Bash(py:*),Bash(E:/Tools/JusticeLeagueHeroes/permuter-venv/Scripts/python.exe:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git ls-files:*),Bash(git check-ignore:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(ls:*),Bash(wc:*),Bash(grep:*),Bash(printenv:*),Bash(echo:*),Bash(sha256sum:*),Bash(diff:*),PowerShell(python:*),PowerShell(py:*),PowerShell(E:/Tools/JusticeLeagueHeroes/permuter-venv/Scripts/python.exe:*),PowerShell(dotnet test:*),PowerShell(dotnet build:*),PowerShell(powershell -NoProfile:*),PowerShell(powershell.exe -NoProfile:*),PowerShell(git status:*),PowerShell(git diff:*),PowerShell(git log:*),PowerShell(git show:*),PowerShell(git ls-files:*),PowerShell(git check-ignore:*),PowerShell(./decomp/tools/*.ps1:*),PowerShell(decomp\\tools\\*.ps1:*),PowerShell(./tools/*.ps1:*),PowerShell(tools\\*.ps1:*),PowerShell(Select-Object:*),PowerShell(Get-Content:*),PowerShell(Get-ChildItem:*),PowerShell(Select-String:*),PowerShell(Measure-Object:*)"]
     timeout: 1800
     # Limite de uso da conta: se a liberação vier em até N minutos, espera e continua a mesma sessão
     # (sem perder o trabalho da rodada). Acima disso (ex.: limite semanal) a tarefa pausa com o horário.
