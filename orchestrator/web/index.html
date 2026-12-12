@@ -2,7 +2,11 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Orquestrador</title>
 <style>
 :root {
@@ -147,11 +151,34 @@ main { overflow: auto; min-width: 0; }
 .fail { background: var(--err-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; }
 .fail summary { cursor: pointer; color: var(--err); font-weight: 600; }
 .fail pre { white-space: pre-wrap; font: 12px Consolas, monospace; margin: 8px 0 0; max-height: 260px; overflow: auto; }
+.mbar { display: none; }
+/* Celular: lista e detalhe em telas separadas (body.detail-open mostra o detalhe). */
 @media (max-width: 820px) {
-  .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: auto; min-height: 100vh; }
-  aside { border-right: none; border-bottom: 1px solid var(--border); max-height: 42vh; }
-  .wrap { padding: 16px; }
-  .head { flex-direction: column; }
+  body { font-size: 15px; -webkit-text-size-adjust: 100%; }
+  .app { grid-template-columns: 1fr; height: 100dvh; }
+  aside { border-right: none; height: 100dvh; }
+  main { display: none; height: 100dvh; }
+  body.detail-open aside { display: none; }
+  body.detail-open main { display: block; }
+  .mbar { display: flex; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 5; background: var(--panel);
+    border-bottom: 1px solid var(--border); padding: 8px 10px; padding-top: max(8px, env(safe-area-inset-top)); }
+  .mbar button { border: none; background: none; color: var(--accent); font-weight: 600; padding: 8px 6px; font-size: 15px; }
+  .mbar .live { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .brand { padding-top: max(14px, env(safe-area-inset-top)); }
+  .task-item { padding: 12px; }
+  .wrap { padding: 14px 12px calc(40px + env(safe-area-inset-bottom)); }
+  .head { flex-direction: column; gap: 10px; }
+  .head h2 { font-size: 17px; }
+  .btn { padding: 9px 14px; }
+  .tabs { overflow-x: auto; padding: 0 4px; }
+  .tab { padding: 10px 10px; white-space: nowrap; }
+  .tabbody { padding: 12px; }
+  .log { max-height: 60vh; font-size: 11.5px; }
+  .diff { font-size: 11px; }
+  .pending { padding: 14px; }
+  .toast { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: none; }
+  .overlay { padding: 4vh 8px; }
+  .newtask { padding: 16px; }
 }
 </style>
 </head>
@@ -170,7 +197,7 @@ main { overflow: auto; min-width: 0; }
     <div class="agents" id="agents"></div>
     <div class="tasklist" id="tasklist"></div>
   </aside>
-  <main><div class="wrap" id="detail"><div class="empty">Selecione uma tarefa ou crie uma nova.</div></div></main>
+  <main><div class="mbar"><button id="backBtn">‹ Tarefas</button><span class="live" id="live"></span></div><div class="wrap" id="detail"><div class="empty">Selecione uma tarefa ou crie uma nova.</div></div></main>
 </div>
 
 <div class="overlay" id="overlay">
@@ -324,12 +351,14 @@ function renderList() {
   const el = $("tasklist");
   const tasks = visibleTasks();
   if (!tasks.length) { el.innerHTML = `<div class="muted" style="padding:12px">Nenhuma tarefa${S.project ? " em " + esc(S.project) : ""} ainda.</div>`; return; }
-  el.innerHTML = tasks.map((t) => `
+  const html = tasks.map((t) => `
     <button class="task-item ${t.id === S.sel ? "sel" : ""}" data-id="${esc(t.id)}">
       <div class="t">${esc(t.title)}</div>
       <div class="m"><span class="badge s-${esc(t.status)}">${esc(STATUS[t.status] || t.status)}</span>
         ${S.project ? "" : `<span>${esc(t.project)}</span>`}<span>${esc((t.created_at || "").slice(0, 16).replace("T", " "))}</span></div>
     </button>`).join("");
+  // Só reescreve se mudou: a atualização a cada 2 s não deve mexer na lista à toa.
+  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
   el.querySelectorAll(".task-item").forEach((b) => b.onclick = () => select(b.dataset.id));
 }
 
@@ -431,7 +460,7 @@ function renderDetail(force) {
     const v = d.validation, bm = { true: "bytes idênticos", false: "bytes DIVERGENTES" }[String(v.byte_match)] || "bytes não verificados";
     $("dMeta").innerHTML += ` <span title="Validação determinística (independente da IA)">validação: <strong>${esc(v.status)}</strong> · ${esc(bm)}</span>`;
   }
-  $("dSteps").innerHTML = stepsHtml(d);
+  setIfChanged($("dSteps"), stepsHtml(d));
   if (pid !== S.pendingId) {
     S.pendingId = pid; S.rejecting = false;
     $("dPending").innerHTML = pendingHtml(d.pending);
@@ -450,6 +479,11 @@ function renderDetail(force) {
 // A tela se atualiza sozinha a cada poucos segundos. Recriar o HTML fecharia os blocos
 // <details> que o usuário abriu: só reescreve quando o conteúdo muda e, nesse caso,
 // reabre os blocos que estavam abertos (identificados pelo texto do título).
+function setIfChanged(el, html) {
+  if (el.dataset.html === html) return;
+  el.dataset.html = html;
+  el.innerHTML = html;
+}
 function setKeepingOpen(el, html) {
   if (el.dataset.html === html) return;
   const open = new Set([...el.querySelectorAll("details[open] > summary")].map((s) => s.textContent));
@@ -505,7 +539,13 @@ async function renderTab(force) {
     if (!force && key === S.artKey) return;
     S.artKey = key;
     const chips = arts.map((x) => `<button class="chip ${x.name === S.art ? "on" : ""}" data-art="${esc(x.name)}">${esc(x.file)}</button>`).join("");
-    body.innerHTML = `<div class="chips">${chips}</div><div class="md" id="artView"><span class="muted">carregando…</span></div>`;
+    // Mantém o texto anterior até o novo chegar: sem o "carregando…" a página encolhe e a rolagem pula.
+    if (!$("artView") || force || body.dataset.art !== S.art) {
+      body.innerHTML = `<div class="chips">${chips}</div><div class="md" id="artView"><span class="muted">carregando…</span></div>`;
+    } else {
+      body.querySelector(".chips").innerHTML = chips;
+    }
+    body.dataset.art = S.art;
     body.querySelectorAll("[data-art]").forEach((c) => c.onclick = () => { S.art = c.dataset.art; renderTab(true); });
     try { const txt = await api(`/api/tasks/${d.id}/file?name=${encodeURIComponent(a.file)}`); $("artView").innerHTML = md(txt); }
     catch (e) { $("artView").textContent = "Erro: " + e.message; }
@@ -573,6 +613,7 @@ async function loadMeta() {
 async function refresh() {
   try {
     S.tasks = await api("/api/tasks");
+    S.lastOk = Date.now();
     renderList();
     if (S.sel) {
       const d = await api(`/api/tasks/${S.sel}?since=${S.seq}`);
@@ -583,7 +624,9 @@ async function refresh() {
     }
   } catch (e) { /* servidor reiniciando; tenta de novo */ }
 }
+const isMobile = () => matchMedia("(max-width: 820px)").matches;
 function select(id) {
+  document.body.classList.add("detail-open");
   if (S.sel === id) return;
   S.sel = id; S.seq = 0; S.events = []; S.art = null; S.artKey = null; S.detail = null; S.pendingId = undefined;
   $("detail").dataset.task = "";
@@ -632,9 +675,24 @@ loadMeta().then(() => refresh()).then(() => {
   const h = location.hash.slice(1);
   const vis = visibleTasks();
   if (h && vis.some((t) => t.id === h)) select(h);
-  else if (vis.length) select(vis[0].id);
+  else if (vis.length && !isMobile()) select(vis[0].id);
 });
-setInterval(refresh, 2000);
+function back() {
+  document.body.classList.remove("detail-open");
+  S.sel = null; S.detail = null;
+  try { history.replaceState(null, "", location.pathname); } catch {}
+  renderList();
+}
+$("backBtn").onclick = back;
+// Mostra a hora da última atualização bem-sucedida (no celular, para saber se o PC respondeu).
+setInterval(() => {
+  const el = $("live"); if (!el) return;
+  const age = Math.round((Date.now() - (S.lastOk || 0)) / 1000);
+  el.textContent = !S.lastOk ? "" : age < 6 ? "● ao vivo" : `sem resposta há ${age}s`;
+  el.style.color = age < 6 ? "var(--ok)" : "var(--err)";
+}, 1000);
+setInterval(() => { if (!document.hidden) refresh(); }, 2000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 </script>
 </body>
 </html>

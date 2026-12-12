@@ -1,6 +1,7 @@
 """Interface web local do orquestrador (somente biblioteca padrão).
 
     python main.py ui            abre http://127.0.0.1:8765 no navegador
+    python main.py ui --remoto   aceita acesso de outros aparelhos (celular)
 
 Cada tarefa roda numa thread própria. O motor (Engine) é o mesmo da linha de
 comando; a diferença é o console: o WebConsole, em vez de perguntar no
@@ -10,6 +11,12 @@ resposta enviada pela página.
 Segurança: escuta só em 127.0.0.1, confere o cabeçalho Host (contra DNS
 rebinding) e exige um token aleatório em toda requisição de escrita (contra
 sites de terceiros que tentem disparar ações no localhost).
+
+Modo remoto (--host 0.0.0.0 ou --remoto): escuta em todas as interfaces (rede
+local, Tailscale). Aí o Host não é conferido, mas toda requisição exige uma
+chave de acesso: o link impresso no terminal traz ?key=..., que vira um cookie
+HttpOnly/SameSite=Strict. A chave fica em .webui_key (fora do git) para o
+favorito do celular continuar valendo depois de reiniciar.
 """
 
 from __future__ import annotations
@@ -18,6 +25,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import threading
 import time
 import traceback
@@ -349,7 +357,41 @@ def _meta(root: Path) -> dict:
 
 
 # ==================================================================== servidor
-def make_handler(root: Path, runner: Runner, token: str, port: int):
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+KEY_FILE = ".webui_key"
+COOKIE = "orq_key"
+
+
+def load_access_key(root: Path) -> str:
+    """Chave do modo remoto: lida de .webui_key ou criada na primeira vez."""
+    path = root / KEY_FILE
+    try:
+        key = path.read_text(encoding="utf-8").strip()
+        if len(key) >= 16:
+            return key
+    except OSError:
+        pass
+    key = secrets.token_urlsafe(24)
+    path.write_text(key + "\n", encoding="utf-8")
+    return key
+
+
+def _cookie_value(header: str, name: str) -> str:
+    for part in (header or "").split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == name:
+            return v
+    return ""
+
+
+LOGIN_PAGE = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Orquestrador</title></head>
+<body style="font:16px system-ui,sans-serif;max-width:480px;margin:18vh auto;padding:0 20px">
+<h2>Orquestrador</h2><p>Acesso remoto exige a chave. Abra o link com <code>?key=</code>
+que aparece no terminal ao iniciar <code>python main.py ui --remoto</code>.</p></body></html>"""
+
+
+def make_handler(root: Path, runner: Runner, token: str, port: int, access_key: str | None = None):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     index_template = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
 
@@ -377,7 +419,14 @@ def make_handler(root: Path, runner: Runner, token: str, port: int):
             self._json({"error": message}, status)
 
         def _host_ok(self) -> bool:
+            if access_key:  # modo remoto: quem protege é a chave (cookie), não o Host
+                return True
             return self.headers.get("Host", "") in allowed_hosts
+
+        def _key_ok(self) -> bool:
+            if not access_key:
+                return True
+            return secrets.compare_digest(_cookie_value(self.headers.get("Cookie", ""), COOKIE), access_key)
 
         def _body(self) -> dict:
             length = int(self.headers.get("Content-Length") or 0)
@@ -396,6 +445,20 @@ def make_handler(root: Path, runner: Runner, token: str, port: int):
             url = urlparse(self.path)
             path = url.path
             query = parse_qs(url.query)
+            if access_key and path in ("/", "/index.html"):
+                given = (query.get("key") or [""])[0]
+                if given and secrets.compare_digest(given, access_key):
+                    # Grava o cookie e tira a chave da barra de endereço.
+                    self.send_response(HTTPStatus.SEE_OTHER)
+                    self.send_header("Set-Cookie", f"{COOKIE}={access_key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")
+                    self.send_header("Location", "/")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if not self._key_ok():
+                    return self._send(HTTPStatus.UNAUTHORIZED, LOGIN_PAGE.encode("utf-8"), "text/html; charset=utf-8")
+            if not self._key_ok():
+                return self._error(HTTPStatus.UNAUTHORIZED, "chave de acesso ausente ou inválida")
             try:
                 if path in ("/", "/index.html"):
                     html = index_template.replace("__ORQ_TOKEN__", token)
@@ -429,6 +492,8 @@ def make_handler(root: Path, runner: Runner, token: str, port: int):
         def do_POST(self):
             if not self._host_ok():
                 return self._error(HTTPStatus.FORBIDDEN, "host não permitido")
+            if not self._key_ok():
+                return self._error(HTTPStatus.UNAUTHORIZED, "chave de acesso ausente ou inválida")
             if not secrets.compare_digest(self.headers.get("X-Orq-Token", ""), token):
                 return self._error(HTTPStatus.FORBIDDEN, "token inválido")
             path = urlparse(self.path).path
@@ -488,25 +553,57 @@ def make_handler(root: Path, runner: Runner, token: str, port: int):
     return Handler
 
 
-def make_server(root: Path, port: int = 8765):
-    """Cria o servidor (sem iniciar). Retorna (server, runner, token)."""
+def make_server(root: Path, port: int = 8765, host: str = "127.0.0.1", access_key: str | None = None):
+    """Cria o servidor (sem iniciar). Retorna (server, runner, token).
+
+    Fora do loopback a chave de acesso é obrigatória (lida/criada em .webui_key
+    se não vier)."""
+    if host not in LOOPBACK_HOSTS and not access_key:
+        access_key = load_access_key(root)
     token = secrets.token_urlsafe(24)
     runner = Runner(root)
-    server = ThreadingHTTPServer(("127.0.0.1", port), BaseHTTPRequestHandler)
+    server = ThreadingHTTPServer((host, port), BaseHTTPRequestHandler)
     # port=0 escolhe uma porta livre; os hosts permitidos usam a porta real.
-    server.RequestHandlerClass = make_handler(root, runner, token, server.server_address[1])
+    server.RequestHandlerClass = make_handler(root, runner, token, server.server_address[1], access_key)
+    server.access_key = access_key
     server.daemon_threads = True
     return server, runner, token
 
 
-def serve(root: Path, port: int = 8765, open_browser: bool = True) -> int:
+def _local_ips() -> list[str]:
+    """IPv4 desta máquina (rede local, Tailscale 100.x), sem o loopback."""
+    ips: set[str] = set()
     try:
-        server, runner, _ = make_server(root, port)
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ips.add(info[4][0])
+    except OSError:
+        pass
+    try:  # IP da rota padrão (não envia nada; UDP só escolhe a interface)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            ips.add(s.getsockname()[0])
+    except OSError:
+        pass
+    ips = {ip for ip in ips if not ip.startswith("127.")}
+    return sorted(ips, key=lambda ip: (not ip.startswith("100."), ip))
+
+
+def serve(root: Path, port: int = 8765, open_browser: bool = True, host: str = "127.0.0.1") -> int:
+    try:
+        server, runner, _ = make_server(root, port, host=host)
     except OSError as exc:
         print(f"Não foi possível usar a porta {port}: {exc}. Tente: python main.py ui --port 8766")
         return 1
     url = f"http://127.0.0.1:{port}/"
     print(f"Interface do orquestrador em {url}")
+    if server.access_key:
+        print("Acesso remoto ligado. No celular, abra um destes links (e salve nos favoritos):")
+        targets = _local_ips() if host in ("0.0.0.0", "") else [host]
+        for ip in targets:
+            tag = "  (Tailscale)" if ip.startswith("100.") else ""
+            print(f"  http://{ip}:{port}/?key={server.access_key}{tag}")
+        print(f"A chave fica em {KEY_FILE}; apague o arquivo para gerar outra.")
+        url = f"http://127.0.0.1:{port}/?key={server.access_key}"
     print("No VS Code: Ctrl+Shift+P > 'Simple Browser: Show' e cole o endereço.")
     print("Ctrl+C para encerrar (tarefas aguardando você ficam pausadas e podem ser retomadas).")
     if open_browser:

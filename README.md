@@ -88,6 +88,7 @@ Uma tarefa só pode rodar num processo por vez: se estiver aberta no terminal, a
 | `python main.py list [-p PROJ \| --todos]` / `status [ID\|last]` | Acompanha as tarefas (do projeto atual) |
 | `python main.py projeto [NOME \| --nenhum]` | Mostra ou troca o projeto atual |
 | `python main.py ui [--port 8765]` | Abre a interface web local |
+| `python main.py ui --remoto` | Interface acessível pelo celular (rede local ou Tailscale), protegida por chave; o link com `?key=` aparece no terminal |
 | `python main.py doctor` | Verifica CLIs, Ollama e projetos |
 | `python main.py new-project NOME --repo CAMINHO --test "cmd"` | Cria projeto a partir de `projects/_template` |
 | `python main.py funcoes importar LISTA [--listagem F] [--grupo N] [--check]` | Importa funções (TSV/CSV/JSON do Ghidra) e cria um lote de tarefas |

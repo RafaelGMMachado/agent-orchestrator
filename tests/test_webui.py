@@ -171,5 +171,69 @@ class WebServerTests(unittest.TestCase):
         self.assertIn("já tem uma tarefa", err["error"])
 
 
+
+class RemoteModeTests(unittest.TestCase):
+    """Modo remoto: sem conferir Host, mas toda requisição exige a chave (cookie)."""
+
+    def setUp(self):
+        self.sb = Sandbox(f"{PY} -c \"print('ok')\"")
+        self.server, self.runner, self.token = make_server(self.sb.root, port=0, access_key="k" * 24)
+        self.port = self.server.server_address[1]
+        self.th = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
+        self.th.start()
+
+    def tearDown(self):
+        self.runner.shutdown()
+        self.server.shutdown()
+        self.server.server_close()
+        self.sb.cleanup()
+
+    def get(self, path, cookie=None, host=None):
+        headers = {}
+        if cookie:
+            headers["Cookie"] = cookie
+        if host:
+            headers["Host"] = host
+
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+
+        opener = urllib.request.build_opener(NoRedirect)
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", headers=headers)
+        try:
+            with opener.open(req, timeout=10) as r:
+                return r.status, r.headers, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read().decode()
+
+    def test_key_required_and_cookie_flow(self):
+        status, _, _ = self.get("/api/tasks", host="192.168.0.10:8765")
+        self.assertEqual(status, 401)
+        status, _, body = self.get("/")
+        self.assertEqual(status, 401)
+        self.assertNotIn(self.token, body)
+        status, _, _ = self.get("/?key=errada")
+        self.assertEqual(status, 401)
+        status, headers, _ = self.get("/?key=" + "k" * 24)
+        self.assertEqual(status, 303)
+        self.assertIn("HttpOnly", headers["Set-Cookie"])
+        self.assertIn("SameSite=Strict", headers["Set-Cookie"])
+        cookie = "orq_key=" + "k" * 24
+        status, _, body = self.get("/", cookie=cookie, host="100.64.0.5:8765")
+        self.assertEqual(status, 200)
+        self.assertIn(self.token, body)
+        status, _, _ = self.get("/api/tasks", cookie=cookie, host="100.64.0.5:8765")
+        self.assertEqual(status, 200)
+
+    def test_post_needs_key_and_token(self):
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/api/settings", data=b"{}", method="POST",
+            headers={"Content-Type": "application/json", "X-Orq-Token": self.token})
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            urllib.request.urlopen(req, timeout=10)
+        self.assertEqual(cm.exception.code, 401)
+
+
 if __name__ == "__main__":
     unittest.main()

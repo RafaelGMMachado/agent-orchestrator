@@ -586,6 +586,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("ui", help="abre a interface web local")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--no-browser", action="store_true", help="não abre o navegador automaticamente")
+    p.add_argument("--host", default="127.0.0.1",
+                   help="interface de escuta (padrão 127.0.0.1; fora do loopback exige a chave de acesso)")
+    p.add_argument("--remoto", "--remote", dest="remote", action="store_true",
+                   help="atalho para --host 0.0.0.0: acesso pelo celular na rede local ou Tailscale")
     return parser
 
 
@@ -631,7 +635,8 @@ def cmd_clean(args, root: Path) -> int:
 def cmd_ui(args, root: Path) -> int:
     from .webui import serve  # import tardio: a CLI não depende do servidor
 
-    return serve(root, port=args.port, open_browser=not args.no_browser)
+    host = "0.0.0.0" if args.remote else args.host
+    return serve(root, port=args.port, open_browser=not args.no_browser, host=host)
 
 
 COMMANDS = {
